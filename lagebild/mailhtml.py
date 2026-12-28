@@ -1,0 +1,153 @@
+"""HTML der Lage-Mail. Nur Tabellen und Inline-Stile, damit Outlook und Mobilprogramme es gleich darstellen.
+Alle Fremdinhalte werden maskiert (escape) und Adressen entschaerft (defang)."""
+import html, re
+from datetime import datetime
+from common import defang
+
+FONT = "font-family:Segoe UI,Calibri,Arial,sans-serif"   # ohne Anfuehrungszeichen: steht in style='...'
+NAVY, GREY, LINE, PAPER = "#0b2545", "#6b7280", "#e5e7eb", "#f3f4f6"
+SEVERITY = {"kritisch": "#b91c1c", "hoch": "#ea580c", "mittel": "#ca8a04", "info": "#6b7280"}
+WARN = {"Extreme": ("EXTREM", "#7f1d1d"), "Severe": ("SCHWER", "#b91c1c"), "Moderate": ("MITTEL", "#ea580c"), "Minor": ("GERING", "#ca8a04")}
+TLP = {"TLP:RED": "#ff2b2b", "TLP:AMBER": "#ffc000", "TLP:AMBER+STRICT": "#ffc000", "TLP:GREEN": "#33ff00", "TLP:CLEAR": "#ffffff"}
+
+e = lambda x: html.escape(defang(str(x)))
+
+def table(inner, extra="", bg=None):
+    return (f"<table role='presentation' width='100%' cellpadding='0' cellspacing='0' border='0' style='border-collapse:collapse;{extra}'"
+            f"{f' bgcolor={chr(39)}{bg}{chr(39)}' if bg else ''}>{inner}</table>")
+
+def row(content, style="", bg=None):
+    return f"<tr><td{f' bgcolor={chr(39)}{bg}{chr(39)}' if bg else ''} style='{FONT};{style}'>{content}</td></tr>"
+
+def badge(label, color, fg="#ffffff"):
+    return f"<span style='background:{color};color:{fg};font-size:11px;font-weight:bold;padding:2px 7px;border-radius:3px;white-space:nowrap'>{html.escape(label)}</span>"
+
+def heading(title, color, count=None):
+    n = f"<span style='color:{GREY};font-weight:normal;font-size:13px'> &nbsp;{count}</span>" if count is not None else ""
+    return row(table(f"<tr><td width='6' bgcolor='{color}'></td><td bgcolor='{PAPER}' style='{FONT};font-size:16px;font-weight:bold;color:{NAVY};padding:8px 12px'>"
+                     f"{html.escape(title)}{n}</td></tr>"), "padding:22px 24px 6px")
+
+def tiles(items):
+    w = 100 // len(items)
+    cells = "".join(f"<td width='{w}%' valign='top' style='padding:0 4px'>" + table(
+        row(str(v), f"font-size:26px;font-weight:bold;color:{c};padding:10px 4px 0;text-align:center", "#ffffff") +
+        row(html.escape(label), f"font-size:11px;color:{GREY};padding:0 4px 10px;text-align:center", "#ffffff"),
+        f"border:1px solid {LINE};border-top:3px solid {c}") + "</td>" for label, v, c in items)
+    return row(table(f"<tr>{cells}</tr>"), "padding:14px 20px 0")
+
+def bullets(text):
+    """Antwort des Sprachmodells: Stichpunkte als Liste, **fett** erlaubt, sonst reiner Text."""
+    out = []
+    for line in text.splitlines():
+        line = re.sub(r"^\s*(?:[*\-•]|\d+\.)\s+", "", line.strip())
+        if line:
+            body = re.sub(r"\*\*(.+?)\*\*", r"<b>\1</b>", e(line))
+            out.append(f"<tr><td width='18' valign='top' style='{FONT};color:#1d4ed8;font-size:14px;padding:3px 0'>&#9632;</td>"
+                       f"<td style='{FONT};font-size:14px;line-height:1.45;padding:3px 0'>{body}</td></tr>")
+    return table("".join(out))
+
+def summary(title, note, text, color):
+    return heading(title, color) + row(bullets(text) + f"<div style='font-size:11px;color:{GREY};padding-top:6px'>{html.escape(note)}</div>", "padding:4px 28px 0")
+
+def warnings(w):
+    def li(x):
+        label, color = WARN.get(x["severity"], ("OHNE STUFE", GREY))
+        return row(f"{badge(label, color)} <b>{html.escape(x['title'][:200])}</b><br><span style='color:{GREY};font-size:12px'>"
+                   f"{html.escape(x['start'][:16].replace('T', ' '))} · {html.escape(x.get('area', ''))}</span><br>{html.escape(x.get('text', ''))}",
+                   f"font-size:13px;padding:7px 0;border-bottom:1px solid {LINE}")
+    rows = ""
+    if w["errors"]:
+        rows += row(f"<b>Unvollständig, Abruf fehlgeschlagen:</b> {html.escape(', '.join(w['errors']))}", "color:#b91c1c;font-size:13px")
+    for name, items in w["local"].items():
+        rows += row(f"<b>{html.escape(name)}:</b> {'' if items else 'keine aktive Warnung'}", "font-size:13px;padding:6px 0 2px")
+        rows += "".join(map(li, items))
+    rows += row(f"<b>Bundesweit:</b> {'' if w['national'] else 'nichts Wesentliches'}", "font-size:13px;padding:10px 0 2px")
+    rows += "".join(map(li, w["national"]))
+    if w["other"]:
+        rows += row(f"{w['other']} weitere Meldungen (geringere Stufe oder älter) nicht aufgeführt.", f"color:{GREY};font-size:11px;padding-top:6px")
+    return heading("Amtliche Warnungen (warnung.bund.de, Stand Versand)", "#b91c1c") + row(table(rows), "padding:4px 28px 0")
+
+def item(d):
+    color = SEVERITY.get(d["severity"], GREY)
+    meta = [d["date"][:16].replace("T", " ") + " UTC", d["channel"][:60] + (" (kremlnah)" if d["source_type"] == "propaganda" else ""), d["topic"]]
+    if d["keyword"]:
+        meta.append(", ".join(d["keyword"][:6]))
+    return row(table(
+        f"<tr><td width='4' bgcolor='{color}'></td><td style='{FONT};padding:2px 0 2px 10px'>"
+        f"<div style='font-size:14px;font-weight:bold;color:#111827'>[{d['nr']}] {e(d['title'][:160])}</div>"
+        f"<div style='font-size:12px;color:{GREY};padding:2px 0'>{badge(d['severity'].upper(), color)} &nbsp;{e(' · '.join(meta))} · "
+        f"<a href='{html.escape(d['link'])}' style='color:#1d4ed8'>Original</a></div>"
+        f"<div style='font-size:13px;line-height:1.4;color:#374151'>{e(' '.join(d['text'].split())[:300])}</div></td></tr>"), "padding:8px 28px 0")
+
+def bars(title, buckets, color):
+    if not buckets:
+        return ""
+    top = max(b["doc_count"] for b in buckets)
+    rows = "".join(
+        f"<tr><td width='34%' style='{FONT};font-size:12px;padding:2px 8px 2px 0'>{e(b['key'])}</td><td width='54%'>"
+        f"<table role='presentation' width='{max(2, round(100 * b['doc_count'] / top))}%' cellpadding='0' cellspacing='0'><tr><td bgcolor='{color}' style='font-size:8px;line-height:10px'>&nbsp;</td></tr></table>"
+        f"</td><td width='12%' align='right' style='{FONT};font-size:12px;color:{GREY}'>{b['doc_count']}</td></tr>" for b in buckets)
+    return row(f"<div style='font-size:13px;font-weight:bold;padding-bottom:4px'>{html.escape(title)}</div>" + table(rows), "padding:10px 28px 0")
+
+def companies(c, limit=60):
+    """Tabelle der genannten Firmen. Domains entschaerft (nicht anklicken), Quellen anklickbar."""
+    cell = f"{FONT};font-size:12px;padding:6px 6px;border-bottom:1px solid {LINE};vertical-align:top"
+    head = "".join(f"<td bgcolor='{NAVY}' style='{FONT};font-size:11px;font-weight:bold;color:#ffffff;padding:6px'>{x}</td>" for x in ("Firma", "Domain", "Art / Akteur", "Zuletzt", "Quellen"))
+    rows = ""
+    for n, r in enumerate(c["rows"][:limit]):
+        dom = (f"<b>{html.escape(r['domain'].replace('.', '[.]'))}</b><br><span style='color:{GREY};font-size:10px'>{html.escape(r['how'])}</span>"
+               if r["domain"] else f"<span style='color:{GREY}'>nicht ermittelt</span>")
+        by_label = {}
+        for label, u in r["links"]:
+            by_label.setdefault(label, []).append(u)
+        a = lambda u, text: f"<a href='{html.escape(u)}' style='color:#1d4ed8'>{text}</a>"
+        links = "<br>".join(a(us[-1], e(label)) if len(us) == 1 else e(label) + " " + " ".join(a(u, i + 1) for i, u in enumerate(us[-3:]))
+                            for label, us in by_label.items())
+        actors = f"<br><span style='color:{GREY}'>{e(', '.join(r['actors']))}</span>" if r["actors"] else ""
+        note = f"<br><span style='color:{GREY};font-size:10px'>{html.escape(r['note'])}</span>" if r.get("note") else ""
+        rows += (f"<tr bgcolor='{'#ffffff' if n % 2 == 0 else '#f9fafb'}'><td style='{cell};font-weight:bold'>{e(r['name'])}</td><td style='{cell}'>{dom}</td>"
+                 f"<td style='{cell}'>{e(', '.join(r['kinds']))}{actors}{note}</td><td style='{cell};white-space:nowrap'>{html.escape(r['last'])}</td><td style='{cell}'>{links}</td></tr>")
+    out = heading(f"Lieferkette: deutsche Firmen in Leak- und Angriffsmeldungen ({c['days']} Tage)", "#b91c1c", len(c["rows"]))
+    out += row("Nennungen sind Behauptungen der Quellen, kein bestätigter Vorfall. Prüfen: Besteht eine Geschäftsbeziehung oder Schnittstelle? "
+               "Die vollständige Liste liegt als CSV bei.", f"font-size:12px;color:{GREY};padding:4px 28px 6px")
+    out += row(table(f"<tr>{head}</tr>{rows}") if rows else "Keine Nennung gefunden.", "padding:0 24px;font-size:13px")
+    if len(c["rows"]) > limit:
+        out += row(f"{len(c['rows']) - limit} weitere Firmen nur in der CSV.", f"font-size:11px;color:{GREY};padding:4px 28px 0")
+    return out
+
+def feeds(items, errors, days, names):
+    """Eintraege aus den RSS-Quellen (Politik, Militaer, Zivilschutz ...)."""
+    out = heading(f"{names}: Politik, Militär, Zivilschutz ({days} Tage)", "#4c1d95", len(items))
+    if errors:
+        out += row(f"<b>Abruf fehlgeschlagen:</b> {html.escape(', '.join(errors))}", "color:#b91c1c;font-size:13px;padding:4px 28px")
+    for x in items[:15]:
+        mark = badge(x["category"], "#4c1d95") + (" " + badge("DEUTSCHLAND", "#b91c1c") if x["relevance"] == 3 else "")
+        out += row(f"{mark} &nbsp;<a href='{html.escape(x['link'])}' style='color:#1d4ed8;font-weight:bold'>{e(x['title'])}</a> "
+                   f"<span style='color:{GREY};font-size:12px'>{html.escape(x['date'])}</span><br>{e(x['summary'])}",
+                   f"font-size:13px;line-height:1.4;padding:8px 28px 0")
+    if not items:
+        out += row("Nichts mit Bezug zu Deutschland, NATO oder Europa.", "font-size:13px;padding:4px 28px")
+    return out
+
+def document(cfg, hours, status, tile_items, warn_html, summaries, sections, stats, dashboard_url, footer, companies_html=''):
+    cls = cfg.get("classification", "TLP:AMBER")
+    org = cfg.get("organisation", "")
+    head = row(table(f"<tr><td style='{FONT};color:#ffffff;font-size:22px;font-weight:bold'>{html.escape(cfg.get('title', 'Cyber-Lagebild'))}</td>"
+                     f"<td align='right' valign='top'>{badge(cls, '#000000', TLP.get(cls, '#ffffff'))}</td></tr>") +
+               f"<div style='color:#c7d2e3;font-size:13px;padding-top:4px'>{html.escape(org + ' · ' if org else '')}{datetime.now():%d.%m.%Y %H:%M} · letzte {hours} Stunden</div>",
+               "padding:20px 24px", NAVY)
+    text, color, bg = status
+    body = head + row(f"<b style='color:{color}'>{html.escape(text)}</b>", f"padding:12px 24px;font-size:15px;border-left:6px solid {color}", bg)
+    body += tiles(tile_items) + warn_html + "".join(summaries) + companies_html
+    for title, accent, items in sections:
+        if items:
+            body += heading(title, accent, len(items)) + "".join(map(item, items))
+    body += heading("Kennzahlen", NAVY) + "".join(bars(*s) for s in stats)
+    if dashboard_url:
+        body += row(f"<a href='{html.escape(dashboard_url)}' style='{FONT};background:{NAVY};color:#ffffff;text-decoration:none;font-size:13px;font-weight:bold;padding:9px 18px;border-radius:4px'>Zum Dashboard</a>",
+                    "padding:20px 28px 4px")
+    body += row(html.escape(footer), f"padding:18px 24px;font-size:11px;color:{GREY};border-top:1px solid {LINE}")
+    return ("<!doctype html><html lang='de'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'></head>"
+            f"<body style='margin:0;padding:0;background:{PAPER}'>" + table(
+                f"<tr><td align='center' style='padding:16px 8px'><table role='presentation' width='720' cellpadding='0' cellspacing='0' border='0' bgcolor='#ffffff' "
+                f"style='width:100%;max-width:720px;border-collapse:collapse;border:1px solid {LINE};text-align:left'>{body}</table></td></tr>", bg=PAPER) + "</body></html>")

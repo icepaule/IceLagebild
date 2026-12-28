@@ -1,0 +1,12 @@
+{
+ "es": {"url": "http://indexer:9200"},
+ "dashboard": {"url": "http://dashboard:5601", "public_url": "http://localhost:5601", "title": "Cyber-Lagebild"},
+ "index": "lagebild",
+ "state_dir": "/data",
+ "source": {"sqlite": "/data/telegram.db"},
+ "mail": {"host": "mailpit", "port": 1025, "security": "none", "user": "", "from": "lagebild@example.org", "to": "ciso@example.org"},
+ "llm": {"provider": "none"},
+ "report": {"title": "Cyber-Lagebild", "classification": "TLP:AMBER", "organisation": "Beispielbank AG (DEMO)",
+            "footer": "DEMO mit frei erfundenen Daten."},
+ "warnungen": {"orte": {"Musterkreis": "000000000000"}, "fixture": "warnungen.json"}
+}

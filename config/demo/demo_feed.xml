@@ -1,0 +1,6 @@
+<rss version="2.0"><channel>
+<item><title>Demo: Files on a fictitious German defence supplier</title><link>https://feed.example/article/demo-supplier</link><pubDate>@NOW@</pubDate>
+<description>Invented example entry. A collection of documents about Muster Wehrtechnik GmbH, Germany.</description></item>
+<item><title>Demo: NATO exercise planning papers (invented)</title><link>https://feed.example/article/demo-nato</link><pubDate>@NOW@</pubDate>
+<description>Invented example entry about NATO civil protection planning.</description></item>
+</channel></rss>

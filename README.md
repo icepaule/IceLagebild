@@ -1,0 +1,72 @@
+# IceLagebild
+
+Tägliches Cyber- und Sicherheitslagebild aus öffentlichen Telegram-Kanälen, amtlichen Warnungen und RSS-Feeds:
+Suchindex mit Dashboard (Wazuh Dashboard oder OpenSearch Dashboards) und eine gestaltete Lage-Mail.
+
+> Alle Daten in diesem Repository (Screenshots, Beispiel-Mail, Demo-Konfiguration) sind **frei erfunden**.
+
+## Schnellstart (Demo, ohne Telegram-Konto, ohne Mailversand)
+```sh
+git clone https://github.com/icepaule/IceLagebild.git && cd IceLagebild
+sudo sysctl -w vm.max_map_count=262144
+docker compose -f lab/docker-compose.yml up -d --build
+```
+Nach etwa zwei Minuten: Dashboard <http://localhost:5601/app/dashboards>, Lage-Mail in der Testsenke <http://localhost:8025>.
+Im AWS-Sandbox-Konto: [docs/LAB-AWS.md](docs/LAB-AWS.md). Echtbetrieb: [docs/PORTIERUNG.md](docs/PORTIERUNG.md).
+
+## Datenfluss
+```mermaid
+flowchart LR
+  subgraph Quellen
+    TG[Öffentliche Telegram-Kanäle]
+    NINA[warnung.bund.de]
+    RSS[RSS-Feeds, z. B. DDoSecrets]
+  end
+  TG -->|nur Texte| COL[collector] --> DB[(SQLite: Meldungen)]
+  DB --> SYNC[sync.py: bewerten, Stichwörter, Passwörter maskieren] --> IDX[(Wazuh Indexer / OpenSearch)]
+  IDX --> DASH[Dashboard]
+  IDX --> DIG[digest.py]
+  RSS --> CRAWL[rss.py] --> RDB[(SQLite: Feeds)] --> DIG
+  NINA --> DIG
+  CRAWL <-->|einordnen| LLM[Sprachmodell: Ollama oder Bedrock, optional]
+  DIG <-->|zusammenfassen| LLM
+  DIG --> FIRM[firmen.py: Lieferkette, Domains prüfen] --> DIG
+  DIG -->|SMTP| MAIL[Lage-Mail + CSV]
+  SYNC --> HEALTH[Störungsmail]
+```
+
+## Was der Bericht enthält
+- Ampel und Kennzahlen, TLP-Kennzeichnung
+- Kurzlage (Sprachmodell, mit Verweis auf die Meldungsnummern)
+- **Lieferkette:** deutsche Firmen aus Leak- und Angriffsmeldungen der letzten 28 Tage mit Domain und Quellen, dazu CSV
+- RSS-Lage zu Politik, Militär und Zivilschutz
+- Amtliche Warnungen für konfigurierte Landkreise
+- Abschnitte nach eigenen Domains, Organisation, Dienstleistern, Branche und eingesetzter Technik
+
+## Screenshots
+Dashboard (Wazuh-Dashboard-Image 4.14.7, Demo-Daten):
+
+![Dashboard](docs/img/dashboard.png)
+
+Lage-Mail ([HTML](docs/beispiel-lagemail.html), Demo-Daten):
+
+![Lage-Mail](docs/img/lagemail.png)
+
+## Aufbau
+| Pfad | Inhalt |
+|---|---|
+| `lagebild/` | Bewertung, Index-Sync, Dashboard, Bericht, Warnungen, RSS, Lieferkette |
+| `collector/` | schlanker Sammler für öffentliche Kanäle (**noch nicht gegen Telegram getestet**) |
+| `config/demo/` | vollständige Beispielkonfiguration |
+| `lab/` | Docker-Compose-Demo |
+| `aws/` | CloudFormation für ein Sandbox-Konto |
+| `tools/leakcheck.py` | Prüfung auf private Begriffe vor dem Push |
+
+## Grenzen
+- Nennungen von Tätergruppen und Kanälen sind unbestätigte Behauptungen.
+- Domains stehen nur da, wenn sie in der Meldung stehen oder die Website den Firmennamen nennt. Auch das kann eine gleichnamige Firma sein.
+- Das Lab läuft **ohne Anmeldung** und ist nur für erfundene Daten gedacht.
+- Keine Lizenzdatei: Nutzung und Weitergabe bitte mit dem Autor klären.
+
+Tests: `python3 -m unittest discover tests`. RSS-Feeds werden in `report.yaml` unter `rss` eingetragen; der Sammler speichert sie in `rss.db`.
+DDoSecrets schliesst KI-Crawler aus und untersagt KI-Training; gelesen wird nur der angebotene RSS-Feed.

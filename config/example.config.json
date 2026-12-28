@@ -1,0 +1,12 @@
+{
+ "es": {"url": "https://wazuh-indexer.example.internal:9200", "user": "lagebild", "password_env": "PW", "verify": true},
+ "dashboard": {"url": "https://wazuh.example.internal", "title": "Cyber-Lagebild"},
+ "index": "lagebild",
+ "state_dir": "data",
+ "source": {"sqlite": "/var/lib/lagebild/telegram.db"},
+ "mail": {"host": "smtp.example.org", "port": 587, "security": "starttls", "user": "lagebild@example.org", "password_env": "MAIL_PASS",
+          "from": "lagebild@example.org", "to": "empfaenger@example.org, zweiter@example.org", "health_to": "betrieb@example.org"},
+ "llm": {"provider": "none", "url": "http://ollama.example.internal:11434", "model": "MODELLNAME", "region": "eu-central-1"},
+ "report": {"title": "Cyber-Lagebild", "classification": "TLP:AMBER", "organisation": "", "hours": 24, "footer": ""},
+ "warnungen": {"orte": {"Landkreis Musterstadt": "000000000000"}}
+}

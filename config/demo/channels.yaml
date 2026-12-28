@@ -1,0 +1,8 @@
+# Telegram-Benutzernamen (ohne @, klein). Echte Kanaele hier eintragen.
+news: [demo_news, demo_advisories, demo_lage]
+general: []            # Allgemeinpresse: zaehlt nur mit Cyber-Bezug
+propaganda: []         # wird im Bericht als kremlnah gekennzeichnet
+ticker: []             # zaehlt nur mit Stichworttreffer
+feeds: [demo_ransomfeed]
+channel_group: {demo_lage: zivilschutz}
+lage: {russland-nato: Sicherheitspolitik, zivilschutz: Zivilschutz, klima: Klima}   # Reihenfolge = Vorrang

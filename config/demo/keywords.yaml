@@ -1,0 +1,12 @@
+# priority >= 90 = kritisch, >= 60 = hoch (zaehlt auch in Foren/Chats). Begriff* = Wortanfang.
+# context: exploit | cyber | russland  ->  Treffer zaehlt nur mit passendem Umfeld.
+groups:
+  eigene:     {priority: 100, terms: [example.com, example.org, example-bank.de]}
+  bank:       {priority: 90,  terms: [beispielbank*]}
+  dienstleister: {priority: 60, terms: [musterdienstleister*, demo-rechenzentrum]}
+  finanzsektor: {priority: 40, terms: [bank, banken, sparkasse*, volksbank*, swift, sepa]}
+  technik:    {priority: 30, context: exploit, terms: [exchange server, citrix, fortinet, fortigate, vmware, sharepoint, windows server]}
+  dach:       {priority: 20, context: cyber, terms: [germany, german, deutschland, austria, österreich, switzerland, schweiz]}
+  zivilschutz: {priority: 25, terms: [zivilschutz, katastrophenschutz, civil protection]}
+  klima:      {priority: 25, terms: [klimawandel, climate change, cop31]}
+  russland-nato: {priority: 35, context: russland, terms: [nato, sabotage, hybrid, bundeswehr]}

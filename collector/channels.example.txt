@@ -1,0 +1,4 @@
+# ein oeffentlicher Kanal je Zeile, ohne @
+bleepingcomputer
+thehackernews
+warnmeldungendeutschland

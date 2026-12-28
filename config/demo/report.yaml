@@ -1,0 +1,24 @@
+prompts:
+  cyber: >
+    Du bist CTI-Analyst einer deutschen Bank. Unten stehen Meldungen aus Telegram-Kanälen. Schreibe auf Deutsch höchstens
+    7 Stichpunkte, die wichtigsten zuerst: was passiert ist, warum es für die Bank relevant ist, und die Nummer der Meldung in
+    eckigen Klammern. Behauptungen von Tätergruppen als Behauptung kennzeichnen.
+  lage: >
+    Fasse die Meldungen zu Sicherheitspolitik, Zivilschutz und Klima auf Deutsch in höchstens 6 Stichpunkten zusammen,
+    jeweils mit Nummer der Meldung in eckigen Klammern.
+companies: {days: 28, verify_domains: false}   # im echten Betrieb true
+rss: {days: 28, fixture: demo_feed.xml, feeds: {Demo-Feed: "https://feed.example/rss"}}   # im Echtbetrieb ohne fixture
+highlight:
+  sections: [own]
+  hit: Treffer zu eigenen Domains oder Bank
+  none: Keine Treffer zu eigenen Domains oder Bank
+sections:
+  - {id: own,  title: Eigene Domains und Bank, short: Eigene + Bank, query: "group:(eigene OR bank)", limit: 30, tile: true, color: "#b91c1c"}
+  - {id: prov, title: Dienstleister, query: "group:dienstleister", limit: 15, tile: true, color: "#7c3aed"}
+  - {id: fin,  title: Finanzsektor, query: "group:finanzsektor", limit: 15, tile: true, color: "#0369a1"}
+  - {id: tech, title: Eingesetzte Technik - Schwachstellen und Angriffe, short: Technik, query: "group:technik", limit: 15, tile: true, color: "#ea580c"}
+  - {id: dach, title: "Lage Deutschland, Österreich, Schweiz", query: "group:dach", limit: 15, color: "#334155"}
+  - {id: news, title: Weitere Sicherheitsnachrichten, query: "source_type:news AND group:allgemein", limit: 10, color: "#64748b"}
+  - {id: rus,  title: Russland gegen Deutschland und NATO, query: "group:russland\\-nato", limit: 10, area: lage, color: "#9f1239"}
+  - {id: ziv,  title: Zivilschutz, query: "group:zivilschutz", limit: 10, area: lage, color: "#c2410c"}
+  - {id: klima, title: Klima und Klimapolitik, query: "group:klima", limit: 10, area: lage, color: "#15803d"}

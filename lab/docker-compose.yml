@@ -1,0 +1,26 @@
+# Demo-Lab: nichts ist von aussen erreichbar, es werden keine Mails verschickt und keine echten Daten gebraucht.
+name: lagebild-lab
+services:
+  indexer:
+    image: opensearchproject/opensearch:2.19.5
+    environment:
+      discovery.type: single-node
+      DISABLE_SECURITY_PLUGIN: "true"
+      DISABLE_INSTALL_DEMO_CONFIG: "true"
+      OPENSEARCH_JAVA_OPTS: -Xms768m -Xmx768m
+    mem_limit: 2g
+  dashboard:
+    build: {context: .., dockerfile: lab/dashboard.Dockerfile}
+    ports: ["127.0.0.1:5601:5601"]
+    mem_limit: 1500m
+    depends_on: [indexer]
+  mailpit:
+    image: axllent/mailpit:latest
+    ports: ["127.0.0.1:8025:8025"]
+    mem_limit: 256m
+  app:
+    build: {context: .., dockerfile: lab/Dockerfile}
+    volumes: ["data:/data"]
+    depends_on: [indexer, dashboard, mailpit]
+volumes:
+  data:

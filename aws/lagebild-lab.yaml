@@ -1,0 +1,82 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  Lagebild-Demo-Lab (nur erfundene Daten). Eine EC2-Instanz ohne eingehende Regeln; Zugriff ausschliesslich per
+  SSM-Portweiterleitung. Das Subnetz braucht ausgehenden Internetzugang (Pakete, Images, SSM).
+Parameters:
+  VpcId: {Type: "AWS::EC2::VPC::Id"}
+  SubnetId: {Type: "AWS::EC2::Subnet::Id"}
+  AssignPublicIp: {Type: String, Default: "true", AllowedValues: ["true", "false"], Description: "false, wenn ein NAT-Gateway vorhanden ist"}
+  InstanceType: {Type: String, Default: t3.large}
+  EnableBedrock: {Type: String, Default: "false", AllowedValues: ["true", "false"]}
+  RepoUrl: {Type: String, Default: "https://github.com/icepaule/IceLagebild.git"}
+  RepoRef: {Type: String, Default: main, Description: "Branch oder Tag; fuer reproduzierbare Aufbauten einen Tag nehmen"}
+  AmiId: {Type: "AWS::SSM::Parameter::Value<AWS::EC2::Image::Id>", Default: /aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64}
+Conditions:
+  Bedrock: !Equals [!Ref EnableBedrock, "true"]
+Resources:
+  SecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Lagebild-Lab, keine eingehenden Regeln
+      VpcId: !Ref VpcId
+  Role:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement: [{Effect: Allow, Principal: {Service: ec2.amazonaws.com}, Action: "sts:AssumeRole"}]
+      ManagedPolicyArns: [!Sub "arn:${AWS::Partition}:iam::aws:policy/AmazonSSMManagedInstanceCore"]
+      Policies: !If
+        - Bedrock
+        - - PolicyName: bedrock-invoke
+            PolicyDocument:
+              Version: "2012-10-17"
+              Statement:
+                - Effect: Allow
+                  Action: "bedrock:InvokeModel"
+                  Resource:
+                    - !Sub "arn:${AWS::Partition}:bedrock:*::foundation-model/*"
+                    - !Sub "arn:${AWS::Partition}:bedrock:*:${AWS::AccountId}:inference-profile/*"
+        - !Ref AWS::NoValue
+  InstanceProfile:
+    Type: AWS::IAM::InstanceProfile
+    Properties: {Roles: [!Ref Role]}
+  Instance:
+    Type: AWS::EC2::Instance
+    CreationPolicy:
+      ResourceSignal: {Timeout: PT20M}
+    Properties:
+      ImageId: !Ref AmiId
+      InstanceType: !Ref InstanceType
+      IamInstanceProfile: !Ref InstanceProfile
+      NetworkInterfaces:
+        - {DeviceIndex: "0", SubnetId: !Ref SubnetId, GroupSet: [!Ref SecurityGroup], AssociatePublicIpAddress: !Ref AssignPublicIp}
+      MetadataOptions:
+        HttpTokens: required
+        HttpPutResponseHopLimit: !If [Bedrock, 2, 1]   # 2 = Container duerfen die Instanzrolle nutzen
+      BlockDeviceMappings:
+        - DeviceName: /dev/xvda
+          Ebs: {VolumeSize: 40, VolumeType: gp3, Encrypted: true}
+      Tags: [{Key: Name, Value: lagebild-lab}]
+      UserData:
+        Fn::Base64: !Sub |
+          #!/bin/bash
+          set -euxo pipefail
+          trap '/opt/aws/bin/cfn-signal -e 1 --stack ${AWS::StackName} --resource Instance --region ${AWS::Region}' ERR
+          dnf install -y docker git aws-cfn-bootstrap
+          echo 'vm.max_map_count=262144' > /etc/sysctl.d/99-opensearch.conf; sysctl --system
+          systemctl enable --now docker
+          mkdir -p /usr/local/lib/docker/cli-plugins; cd /usr/local/lib/docker/cli-plugins
+          curl -fsSLo docker-compose https://github.com/docker/compose/releases/download/v5.8.1/docker-compose-linux-x86_64
+          curl -fsSLo docker-buildx https://github.com/docker/buildx/releases/download/v0.39.1/buildx-v0.39.1.linux-amd64
+          printf '%s  docker-compose\n%s  docker-buildx\n' cf2713394ca63900da5d00e0be12045634cea93a504e1ab2f2ae24eed7f2d359 903090816da68f8bc1a2ff5346dd163a5adacfce4548d003c75df42cd47a9bf4 | sha256sum -c -
+          chmod 755 docker-compose docker-buildx
+          git clone --depth 1 --branch ${RepoRef} ${RepoUrl} /opt/lagebild
+          docker compose -f /opt/lagebild/lab/docker-compose.yml up -d --build
+          /opt/aws/bin/cfn-signal -e 0 --stack ${AWS::StackName} --resource Instance --region ${AWS::Region}
+Outputs:
+  InstanceId: {Value: !Ref Instance}
+  DashboardTunnel:
+    Value: !Sub "aws ssm start-session --region ${AWS::Region} --target ${Instance} --document-name AWS-StartPortForwardingSession --parameters portNumber=5601,localPortNumber=5601"
+  MailTunnel:
+    Value: !Sub "aws ssm start-session --region ${AWS::Region} --target ${Instance} --document-name AWS-StartPortForwardingSession --parameters portNumber=8025,localPortNumber=8025"

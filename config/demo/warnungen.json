@@ -1,0 +1,4 @@
+{
+ "dashboard/000000000000": [{"id": "demo-1", "startDate": "2026-01-01T08:00:00+01:00", "severity": "Severe", "i18nTitle": {"de": "DEMO: Amtliche Unwetterwarnung vor schweren Sturmböen"}}],
+ "warnings/demo-1": {"info": [{"description": "Frei erfundene Beispielwarnung. Fenster schließen, lose Gegenstände sichern.", "area": [{"areaDesc": "Musterkreis"}]}]}
+}
