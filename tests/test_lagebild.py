@@ -91,7 +91,7 @@ class Tests(unittest.TestCase):
         self.assertNotIn("](javascript", out["sec_own"][1])
 
     def test_disclaimer_in_mail(self):
-        page = mailhtml.document({"classification": "TLP:GREEN"}, 24, ("ok", "#000000", "#ffffff"), [], "", [], [], [], None, "f")
+        page = mailhtml.document({"classification": "TLP:GREEN"}, 24, ("ok", "#000000", "#ffffff"), [("1", "a", "#000000")], "", [], [], [], None, "f")
         self.assertIn("Rechtlicher Hinweis", page); self.assertIn("TLP:GREEN", page)
 
     def test_html_escaped(self):
