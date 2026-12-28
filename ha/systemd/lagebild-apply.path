@@ -1,0 +1,10 @@
+[Unit]
+Description=Lagebild: Vorschlaege aus dem Konfig-Editor
+[Path]
+PathExists=/var/lib/homeassistant/share/lagebild/inbox/einstellungen.yaml
+PathExists=/var/lib/homeassistant/share/lagebild/inbox/keywords.yaml
+PathExists=/var/lib/homeassistant/share/lagebild/inbox/channels.yaml
+PathExists=/var/lib/homeassistant/share/lagebild/inbox/report.yaml
+PathExists=/var/lib/homeassistant/share/lagebild/inbox/run
+[Install]
+WantedBy=multi-user.target

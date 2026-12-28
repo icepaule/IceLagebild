@@ -1,0 +1,15 @@
+name: Lagebild Konfiguration
+version: "1.0.0"
+slug: lagebild_config
+description: Konfiguration des Lagebilds bearbeiten (prueft und uebernimmt der Host)
+arch: [amd64, aarch64]
+startup: application
+boot: auto
+ingress: true
+ingress_port: 8099
+panel_icon: mdi:tune-variant
+panel_title: Lagebild Konfig
+panel_admin: true
+map:
+  - type: share
+    read_only: false

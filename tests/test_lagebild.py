@@ -3,7 +3,7 @@ import os, sys, tempfile, unittest
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 os.environ.setdefault("LAGEBILD_CONFIG", ROOT + "/config/demo")
 sys.path.insert(0, ROOT + "/lagebild")
-import bedrohungen, common, darkweb, firmen, mailhtml, rss
+import apply_config, bedrohungen, common, darkweb, ha, firmen, mailhtml, rss
 
 def msg(text, **k):
     return {"text": text, "topic": "Datenleck/Breach", "source_type": "feed", "noise": False, "channel": "c", "date": "2026-01-01T00:00:00", "link": "https://t.me/x/1", **k}
@@ -60,7 +60,7 @@ class Tests(unittest.TestCase):
 
     def test_one_entry_per_product(self):
         a = {"ai": {"product": "Windows Imaging"}, "links": [("a", "u1")]}
-        b = {"ai": {"product": "windows imaging"}, "links": [("b", "u2")]}
+        b = {"ai": {"product": "Microsoft Windows Imaging (WIC)"}, "links": [("b", "u2")]}
         got = bedrohungen.by_product([a, b])
         self.assertEqual((len(got), got[0]["more"]), (1, 1))
 
@@ -75,6 +75,20 @@ class Tests(unittest.TestCase):
             self.assertIsNone(bedrohungen.assess(item, ["Outlook"], ""))
         finally:
             bedrohungen.llm.generate = real
+
+    def test_editor_cannot_change_commands(self):
+        old = {"sections": [], "darkweb": {"ransomlook": {"command": ["ssh", "x"]}}}
+        evil = {"sections": [], "darkweb": {"ransomlook": {"command": ["sh", "-c", "id"]}}}
+        self.assertRaises(ValueError, apply_config.check_report, evil, old)
+        apply_config.check_report(dict(old), old)
+        self.assertRaises(ValueError, apply_config.check_report, {"sections": [], "darkweb": old["darkweb"], "rss": {"feeds": {"a": "http://intern.lan/"}}}, old)
+        self.assertRaises(ValueError, apply_config.check_settings, {"empfaenger": ["x\r\nBcc: y@example.org"]}, {"empfaenger": []})
+
+    def test_ha_tiles_escape_foreign_text(self):
+        item = {"nr": 1, "title": "![x](http://evil.example/p.png) <img src=x>", "date": "2099-01-01T00:00", "channel": "c", "link": "javascript:alert(1)"}
+        out = ha.tiles(("ok",), 1, [({"id": "own", "title": "T"}, [item])], [], None, {}, None, None, {}, "", [], None)
+        self.assertNotIn("![x]", out["sec_own"][1]); self.assertNotIn("<img", out["sec_own"][1].replace("\\<", ""))
+        self.assertNotIn("](javascript", out["sec_own"][1])
 
     def test_html_escaped(self):
         d = {"nr": 1, "severity": "hoch", "date": "2026-01-01T00:00", "channel": "c", "source_type": "news", "topic": "t",

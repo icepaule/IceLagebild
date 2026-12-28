@@ -186,7 +186,8 @@ def by_product(items):
     """Ein Eintrag je Produkt: der hoechstbewertete bleibt, weitere CVEs werden nur gezaehlt."""
     out, seen = [], {}
     for i in items:
-        key = re.sub(r"\W+", "", ((i.get("ai") or {}).get("product") or "").lower())
+        name = re.sub(r"\([^)]*\)", "", ((i.get("ai") or {}).get("product") or "").lower())
+        key = re.sub(r"^microsoft\s+|\W+", "", name.strip())
         if key and key in seen:
             top = seen[key]
             top["more"] = top.get("more", 0) + 1

@@ -4,6 +4,17 @@ import html, json, os, re, unicodedata, requests, urllib3, yaml
 CODE = os.path.dirname(os.path.abspath(__file__))
 CONF = os.path.abspath(os.environ.get("LAGEBILD_CONFIG", os.path.join(CODE, "..", "config", "local")))
 
+def safe_write(path, text, mode=0o644):
+    """Schreibt in Ordner, die auch andere beschreiben duerfen: neue Datei, keinem Verweis folgen, dann umbenennen."""
+    tmp = os.path.join(os.path.dirname(path), f".{os.path.basename(path)}.tmp")
+    if os.path.lexists(tmp):
+        os.unlink(tmp)
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, mode)
+    with os.fdopen(fd, "w") as f:
+        f.write(text)
+    os.chmod(tmp, mode)
+    os.replace(tmp, path)
+
 def load_yaml(name):
     with open(os.path.join(CONF, name)) as f:
         return yaml.safe_load(f) or {}

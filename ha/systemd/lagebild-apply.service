@@ -1,0 +1,7 @@
+# Pfade anpassen. __RUN__ = Startskript mit Secrets und LAGEBILD_CONFIG, __BOX__ = Uebergabeordner
+[Unit]
+Description=Lagebild: Konfiguration aus dem Editor pruefen und uebernehmen
+[Service]
+Type=oneshot
+ExecStart=/opt/IceLagebild/ha/apply.sh __RUN__ __BOX__
+TimeoutStartSec=3600

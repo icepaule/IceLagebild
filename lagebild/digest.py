@@ -3,7 +3,7 @@
 import sys
 from email.message import EmailMessage
 from common import *
-import bedrohungen, darkweb, firmen, llm, mailer, mailhtml, rss, warnungen
+import bedrohungen, darkweb, firmen, ha, llm, mailer, mailhtml, rss, warnungen
 
 REPORT = load_yaml("report.yaml")
 CFG_R = CFG.get("report") or {}
@@ -82,7 +82,7 @@ def main():
         rss_items = rss.recent(db, rdays)
         rss_html = mailhtml.feeds(rss_items, errors, rdays, ", ".join(rc["feeds"]))
         print("RSS relevant:", len(rss_items), errors)
-    bc, threat_html = REPORT.get("bedrohungen"), ""
+    bc, threat_html, top = REPORT.get("bedrohungen"), "", None
     if bc:
         os.makedirs(STATE_DIR, exist_ok=True)
         body_q = {"size": 400, "sort": [{"date": "desc"}], "query": {"bool": {"must_not": [{"term": {"noise": True}}], "filter": [
@@ -94,8 +94,7 @@ def main():
         threat_html = mailhtml.threats(top, bedrohungen.EASE)
         print("Bedrohungen:", len(top["items"]), "von", top["candidates"], "| bewertet:", sum(bool(i.get("ai")) for i in top["items"]), top["errors"])
     cc = REPORT.get("companies")
-    dark, dark_html = None, ""
-    comp = None
+    dark, dark_html, comp, own_stealer, state = None, "", None, {}, "nicht eingerichtet"
     if cc:
         os.makedirs(STATE_DIR, exist_ok=True)
         dc, days = REPORT.get("darkweb") or {}, cc.get("days", 28)
@@ -103,7 +102,7 @@ def main():
         comp = firmen.collect(search_days(s), cc, STATE_DIR, rss_items, dark["victims"] if dark else ())
         comp["attribution"] = bool(dark and "ransomware.live" in dark["sources"])
         if dark:
-            ic, own_stealer, state = dc.get("infostealer"), {}, "nicht eingerichtet"
+            ic = dc.get("infostealer")
             if ic:
                 key = os.environ.get(ic.get("key_env", "HUDSONROCK_API_KEY"))
                 if not key:
@@ -136,6 +135,13 @@ def main():
                              CFG_R.get("footer", "") + f" Automatisch aus {agg['ch']['value']} öffentlichen Kanälen erstellt. Inhalte sind ungeprüft, "
                              "Angaben von Tätergruppen sind Behauptungen. Adressen im Text sind entschärft (hxxp); Links nicht unbedacht öffnen.",
                              threat_html + dark_html + (mailhtml.companies(comp) if comp else "") + rss_html)
+    target = (CFG.get("homeassistant") or {}).get("dir")
+    if target:
+        try:
+            ha.write(target, ha.tiles(status, total, sections, [("Kurzlage Cyber", llm_cyber), ("Sicherheitspolitik, Zivilschutz, Klima", llm_lage)],
+                                      top, bedrohungen.EASE, comp, dark, own_stealer if dark else {}, state, rss_items, warn))
+        except OSError as ex:
+            print("Home Assistant:", ex, file=sys.stderr)
     os.makedirs(STATE_DIR, exist_ok=True)
     with open(STATE_DIR + "/last_digest.html", "w") as f:
         f.write(body)
