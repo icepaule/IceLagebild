@@ -35,7 +35,14 @@ flowchart LR
   CRAWL <-->|einordnen| LLM[Sprachmodell: Ollama oder Bedrock, optional]
   DIG <-->|zusammenfassen| LLM
   DIG --> FIRM[firmen.py: Lieferkette, Domains prüfen] --> DIG
+  VEND[Hersteller- und BSI-Feeds] --> TOP[bedrohungen.py: Top 15]
+  IDX --> TOP
+  FACT[CISA KEV, EPSS, NVD, Exploit-Verzeichnisse] -->|Belege je CVE| TOP
+  TOP <-->|einordnen| LLM
+  TOP --> DIG
   DIG -->|SMTP| MAIL[Lage-Mail + CSV]
+  DIG -->|JSON je Kachel| HA[Home-Assistant-Dashboard]
+  HA -->|geprüfte Änderungen| CONF[(Konfiguration)] --> DIG
   SYNC --> HEALTH[Störungsmail]
 ```
 
@@ -45,6 +52,7 @@ flowchart LR
 - **Lieferkette:** deutsche Firmen aus Leak- und Angriffsmeldungen der letzten 28 Tage mit Domain und Quellen, dazu CSV
 - **Top 15 Bedrohungen** des Tages mit Belegen (CISA KEV, EPSS, Metasploit, Exploit-DB, NVD) und Einordnung durch ein lokales Modell
 - RSS-Lage zu Politik, Militär und Zivilschutz
+- Rechtlicher Hinweis am Ende jeder Mail (anpassbar, siehe Konfiguration)
 - [Home-Assistant-Dashboard](docs/HOMEASSISTANT.md) mit denselben Inhalten und Konfig-Editor
 - Darkweb: Suche nach eigenen Namen, Opferlisten (ransomware.live, RansomLook) und Infostealer-Zahlen je Domain
 - Amtliche Warnungen für konfigurierte Landkreise
