@@ -3,7 +3,7 @@
 import sys
 from email.message import EmailMessage
 from common import *
-import firmen, llm, mailer, mailhtml, rss, warnungen
+import darkweb, firmen, llm, mailer, mailhtml, rss, warnungen
 
 REPORT = load_yaml("report.yaml")
 CFG_R = CFG.get("report") or {}
@@ -83,15 +83,39 @@ def main():
         rss_html = mailhtml.feeds(rss_items, errors, rdays, ", ".join(rc["feeds"]))
         print("RSS relevant:", len(rss_items), errors)
     cc = REPORT.get("companies")
+    dark, dark_html = None, ""
     comp = None
     if cc:
         os.makedirs(STATE_DIR, exist_ok=True)
-        comp = firmen.collect(search_days(s), cc, STATE_DIR, rss_items)
+        dc, days = REPORT.get("darkweb") or {}, cc.get("days", 28)
+        dark = darkweb.collect(dc, days, STATE_DIR, load_groups(), firmen.SURE_LEGAL) if dc else None
+        comp = firmen.collect(search_days(s), cc, STATE_DIR, rss_items, dark["victims"] if dark else ())
+        comp["attribution"] = bool(dark and "ransomware.live" in dark["sources"])
+        if dark:
+            ic, own_stealer, state = dc.get("infostealer"), {}, "nicht eingerichtet"
+            if ic:
+                key = os.environ.get(ic.get("key_env", "HUDSONROCK_API_KEY"))
+                if not key:
+                    state = "noch kein API-Schlüssel hinterlegt"
+                else:
+                    try:
+                        data = darkweb.infostealer(ic.get("domains", []) + [r["domain"] for r in comp["rows"] if r["domain"]], key, STATE_DIR)
+                        own_stealer = {d: data[d] for d in map(darkweb.domain, ic.get("domains", [])) if d in data}
+                        for r in comp["rows"]:
+                            r["stealer"] = data.get(r["domain"], {})
+                        state = "Abfrage bei Hudson Rock"
+                    except (requests.RequestException, ValueError, KeyError, OSError) as ex:
+                        state = f"Abfrage fehlgeschlagen ({type(ex).__name__})"
+            dark_html = mailhtml.darkweb(dark, days, own_stealer, state)
+            print("Darkweb:", len(dark["victims"]), "Opfer |", len(dark["hits"]), "eigene Treffer |", dark["sources"], dark["errors"], "| Infostealer:", state)
         tiles.append(("Firmen (Lieferkette)", len(comp["rows"]), "#b91c1c"))
         print("Firmen:", len(comp["rows"]), "| mit Domain:", sum(bool(r["domain"]) for r in comp["rows"]))
     llm_cyber, llm_lage = summarize(sections, "cyber"), summarize(sections, "lage")
     summaries = [mailhtml.summary(t, "Automatisch erzeugt, bitte an den Originalmeldungen prüfen. Die Nummern verweisen auf die Meldungen unten.", x, c)
                  for t, x, c in (("Kurzlage Cyber", llm_cyber, "#1d4ed8"), ("Lage Sicherheitspolitik, Zivilschutz, Klima", llm_lage, "#0f766e")) if x]
+    if dark and dark["hits"]:
+        own += len(dark["hits"])
+        status = (f"ACHTUNG: {own} {hl.get('hit', 'Treffer')} (davon Darkweb: {len(dark['hits'])})", "#b91c1c", "#fee2e2")
     b = lambda k: agg[k]["buckets"]
     public = CFG.get("dashboard", {}).get("public_url") or DASH
     dash = f"{public}/app/dashboards#/view/{INDEX}" if public else ""
@@ -100,7 +124,7 @@ def main():
                              [("Themen", b("topic"), "#1d4ed8"), ("Stichwörter", b("kw"), "#0f766e"), ("Schwachstellen (CVE)", b("cve"), "#b91c1c")], dash,
                              CFG_R.get("footer", "") + f" Automatisch aus {agg['ch']['value']} öffentlichen Kanälen erstellt. Inhalte sind ungeprüft, "
                              "Angaben von Tätergruppen sind Behauptungen. Adressen im Text sind entschärft (hxxp); Links nicht unbedacht öffnen.",
-                             (mailhtml.companies(comp) if comp else "") + rss_html)
+                             dark_html + (mailhtml.companies(comp) if comp else "") + rss_html)
     os.makedirs(STATE_DIR, exist_ok=True)
     with open(STATE_DIR + "/last_digest.html", "w") as f:
         f.write(body)

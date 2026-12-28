@@ -89,6 +89,28 @@ def bars(title, buckets, color):
         f"</td><td width='12%' align='right' style='{FONT};font-size:12px;color:{GREY}'>{b['doc_count']}</td></tr>" for b in buckets)
     return row(f"<div style='font-size:13px;font-weight:bold;padding-bottom:4px'>{html.escape(title)}</div>" + table(rows), "padding:10px 28px 0")
 
+def stealer(s):
+    if not s or not (s["employees"] or s["users"]):
+        return ""
+    return f"<br>{badge('Infostealer: %d Mitarb., %d Kunden' % (s['employees'], s['users']), '#7f1d1d')}"
+
+def darkweb(d, days, own_stealer, stealer_state):
+    """Treffer zu eigenen Namen im Darkweb und Infostealer-Zahlen der eigenen Domains."""
+    out = heading(f"Darkweb: eigene Namen ({days} Tage)", "#7f1d1d", len(d["hits"]))
+    if d["errors"]:
+        out += row(f"<b>Quelle ausgefallen:</b> {html.escape(', '.join(d['errors']))}", "color:#b91c1c;font-size:13px;padding:4px 28px")
+    for h in d["hits"][:15]:
+        out += row(f"{badge('TREFFER', '#b91c1c')} <b>{e(h['title'][:120])}</b> <span style='color:{GREY};font-size:12px'>{e(h['group'])} · {h['date']} · "
+                   f"{e(', '.join(h['terms']))}</span>", "font-size:13px;padding:6px 28px 0")
+    if not d["hits"]:
+        out += row(f"Kein Treffer in {d['searched']} Meldungen aus der eigenen RansomLook-Instanz." if d["searched"] else "Keine Suche möglich (Quelle fehlt).",
+                   "font-size:13px;padding:4px 28px")
+    out += row(f"<b>Infostealer auf eigenen Domains:</b> {html.escape(stealer_state)}", "font-size:13px;padding:10px 28px 0")
+    for dom, s in own_stealer.items():
+        out += row(f"{e(dom.replace('.', '[.]'))}: <b>{s['employees']}</b> Mitarbeiter, <b>{s['users']}</b> Kunden betroffen"
+                   + (f", zuletzt {s['last']}" if s["last"] else ""), "font-size:13px;padding:2px 28px 0")
+    return out
+
 def companies(c, limit=60):
     """Tabelle der genannten Firmen. Domains entschaerft (nicht anklicken), Quellen anklickbar."""
     cell = f"{FONT};font-size:12px;padding:6px 6px;border-bottom:1px solid {LINE};vertical-align:top"
@@ -105,7 +127,7 @@ def companies(c, limit=60):
                             for label, us in by_label.items())
         actors = f"<br><span style='color:{GREY}'>{e(', '.join(r['actors']))}</span>" if r["actors"] else ""
         note = f"<br><span style='color:{GREY};font-size:10px'>{html.escape(r['note'])}</span>" if r.get("note") else ""
-        rows += (f"<tr bgcolor='{'#ffffff' if n % 2 == 0 else '#f9fafb'}'><td style='{cell};font-weight:bold'>{e(r['name'])}</td><td style='{cell}'>{dom}</td>"
+        rows += (f"<tr bgcolor='{'#ffffff' if n % 2 == 0 else '#f9fafb'}'><td style='{cell};font-weight:bold'>{e(r['name'])}<br><span style='color:{GREY};font-weight:normal;font-size:10px'>{e(r.get('sector', ''))}</span></td><td style='{cell}'>{dom}{stealer(r.get('stealer'))}</td>"
                  f"<td style='{cell}'>{e(', '.join(r['kinds']))}{actors}{note}</td><td style='{cell};white-space:nowrap'>{html.escape(r['last'])}</td><td style='{cell}'>{links}</td></tr>")
     out = heading(f"Lieferkette: deutsche Firmen in Leak- und Angriffsmeldungen ({c['days']} Tage)", "#b91c1c", len(c["rows"]))
     out += row("Nennungen sind Behauptungen der Quellen, kein bestätigter Vorfall. Prüfen: Besteht eine Geschäftsbeziehung oder Schnittstelle? "
@@ -113,6 +135,9 @@ def companies(c, limit=60):
     out += row(table(f"<tr>{head}</tr>{rows}") if rows else "Keine Nennung gefunden.", "padding:0 24px;font-size:13px")
     if len(c["rows"]) > limit:
         out += row(f"{len(c['rows']) - limit} weitere Firmen nur in der CSV.", f"font-size:11px;color:{GREY};padding:4px 28px 0")
+    if c.get("attribution"):
+        out += row("Opferdaten auch von <a href='https://www.ransomware.live/' style='color:#1d4ed8'>ransomware.live</a> (nicht-kommerzielle Nutzung) "
+                   "und Hudson Rock, soweit angegeben.", f"font-size:11px;color:{GREY};padding:6px 28px 0")
     return out
 
 def feeds(items, errors, days, names):

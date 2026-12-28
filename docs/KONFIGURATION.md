@@ -64,6 +64,20 @@ legt der Sammler fest (`collector/channels.txt`).
 | `highlight` | `sections` (ids, die die Ampel rot schalten), `hit`, `none` |
 | `companies` | `days`, `verify_domains`; Block weg = keine Lieferkettenliste |
 | `rss` | `days`, `feeds` (Name → URL); Block weg = kein RSS |
+| `darkweb` | siehe unten; wirkt nur zusammen mit `companies` |
+
+```yaml
+darkweb:
+  ransomwarelive: {countries: [DE]}       # nur nicht-kommerziell frei, sonst schriftliche Freigabe des Betreibers
+  ransomlook:                             # eigene Instanz; der Befehl erhaelt lagebild/ransomlook_export.py ueber stdin
+    public_url: https://ransomlook.example.org
+    command: [ssh, host, "docker exec -i -w /ransomlook CONTAINER poetry run python - {days}"]
+  suche: {groups: [eigene, bank]}         # Stichwortgruppen, lokal in den RansomLook-Meldungen gesucht
+  infostealer: {key_env: HUDSONROCK_API_KEY, domains: [example.com]}
+```
+`infostealer` schickt die eigenen Domains und die Domains genannter Firmen an Hudson Rock und braucht einen eigenen
+API-Schlüssel. Dieser Teil ist **noch nicht mit einem echten Schlüssel getestet**. Onion-Suchmaschinen wie Ahmia sind nicht
+angebunden, weil sie automatisierte Suchanfragen ausschließen.
 
 Die Reihenfolge der `sections` ist die Reihenfolge im Bericht; eine Meldung erscheint nur im ersten passenden Abschnitt.
 

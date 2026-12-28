@@ -126,7 +126,7 @@ def domains(rows, cache_file, budget=240, get=fetch):
     end = time.time() + budget
     for r in rows:
         if r["domain"]:
-            r["how"] = "aus Meldung"; continue
+            r["how"] = r["how"] or "laut Quelle"; continue
         c = cache.get(key(r["name"]))
         if not c or (not c[0] and time.time() - c[1] > 7 * 86400):
             if time.time() > end:
@@ -136,7 +136,7 @@ def domains(rows, cache_file, budget=240, get=fetch):
     with open(cache_file, "w") as f:
         json.dump(cache, f)
 
-def collect(search, conf, state_dir, extra=()):
+def collect(search, conf, state_dir, extra=(), known=()):
     """search(query, days, size) -> Meldungen. extra = relevante RSS-Eintraege. Rueckgabe: {'rows', 'days'}."""
     days, found = conf.get("days", 28), []
     feeds = search('source_type:feed OR topic:("Ransomware" OR "Datenleck/Breach")', days, 10000)
@@ -144,12 +144,16 @@ def collect(search, conf, state_dir, extra=()):
     news = search('source_type:news AND topic:("Ransomware" OR "Datenleck/Breach") AND text:(german OR germany OR deutschen OR deutsche OR gmbh)', days, 60)
     news = [{"text": f"{x['title']}. {x['teaser']}", "link": x["link"], "channel": x["feed"], "date": x["date"], "topic": "", "feed_link": x["link"]} for x in extra]   # Feed-Links sind in rss.parse geprueft[:20] + news[:40]
     found += from_news(news)
+    for v in known:   # strukturierte Opferlisten (Darkweb-Quellen)
+        found.append(({"date": v["date"], "link": v["url"], "channel": v["label"], "text": "", "feed_link": v["url"], "sector": v["sector"]},
+                      (clean(v["name"]), "Ransomware-Opferliste", v["actor"], v["domain"], "")))
     merged = {}
     for d, (name, art, actor, dom, note) in sorted(found, key=lambda x: x[0]["date"]):
         k = key(name)
         if len(k) < 3:
             continue
-        r = merged.setdefault(k, {"name": name, "domain": "", "how": "", "kinds": [], "actors": [], "first": d["date"][:10], "links": [], "note": note})
+        r = merged.setdefault(k, {"name": name, "domain": "", "how": "", "kinds": [], "actors": [], "first": d["date"][:10], "links": [], "note": note, "sector": ""})
+        r["sector"] = r["sector"] or d.get("sector", "")
         r["last"], r["domain"] = d["date"][:10], r["domain"] or dom
         if not note:
             r["note"] = ""   # eine Quelle nennt das Land
@@ -160,12 +164,21 @@ def collect(search, conf, state_dir, extra=()):
         for label, url in ((d["channel"], d["link"]), ("ransomfeed.it", post.group(0) if post else "")):
             if (source(url) or (url and url == d.get('feed_link'))) and url not in [u for _, u in r["links"]]:
                 r["links"].append((label[:30], url))
+    by_domain = {}
+    for k, r in list(merged.items()):   # gleiche Domain = gleiche Firma, auch bei anderer Schreibweise
+        first = by_domain.setdefault(r["domain"], r) if r["domain"] else r
+        if first is not r:
+            for field in ("kinds", "actors", "links"):
+                first[field] += [v for v in r[field] if v not in first[field]]
+            first["last"], first["first"] = max(first["last"], r["last"]), min(first["first"], r["first"])
+            first["sector"] = first["sector"] or r["sector"]
+            del merged[k]
     rows = sorted(merged.values(), key=lambda r: r["last"], reverse=True)
     if conf.get("verify_domains", True):
         domains(rows, os.path.join(state_dir, "domains.json"))
     else:
         for r in rows:
-            r["how"] = "aus Meldung" if r["domain"] else ""
+            r["how"] = "laut Quelle" if r["domain"] else ""
     rows = [r for r in rows if r["note"] != "nur-de" or r["domain"].endswith(".de")]
     for r in rows:
         r["note"] = "" if r["note"] == "nur-de" else r["note"]
@@ -174,8 +187,9 @@ def collect(search, conf, state_dir, extra=()):
 def to_csv(result):
     out = io.StringIO()
     w = csv.writer(out, delimiter=";")
-    w.writerow(["Firma", "Domain", "Domain-Herkunft", "Art", "Akteur", "erstmals", "zuletzt", "Quellen"])
+    w.writerow(["Firma", "Domain", "Domain-Herkunft", "Art", "Akteur", "erstmals", "zuletzt", "Quellen", "Branche", "Infostealer Mitarbeiter", "Infostealer Kunden"])
     safe = lambda x: "'" + x if x[:1] in ("=", "+", "-", "@", "\t") else x   # keine Formeln in Excel
     for r in result["rows"]:
-        w.writerow(map(safe, [r["name"], r["domain"], r["how"], ", ".join(r["kinds"] + ([r["note"]] if r["note"] else [])), ", ".join(r["actors"]), r["first"], r["last"], " ".join(u for _, u in r["links"])]))
+        w.writerow(map(safe, [r["name"], r["domain"], r["how"], ", ".join(r["kinds"] + ([r["note"]] if r["note"] else [])), ", ".join(r["actors"]), r["first"], r["last"], " ".join(u for _, u in r["links"]), r.get("sector", ""),
+                        str(r.get("stealer", {}).get("employees", "")), str(r.get("stealer", {}).get("users", ""))]))
     return "\ufeff" + out.getvalue()

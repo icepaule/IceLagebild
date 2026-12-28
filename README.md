@@ -21,6 +21,8 @@ flowchart LR
     TG[Öffentliche Telegram-Kanäle]
     NINA[warnung.bund.de]
     RSS[RSS-Feeds, z. B. DDoSecrets]
+    DW[ransomware.live und eigene RansomLook-Instanz über Tor]
+    HR[Hudson Rock: Infostealer-Zahlen]
   end
   TG -->|nur Texte| COL[collector] --> DB[(SQLite: Meldungen)]
   DB --> SYNC[sync.py: bewerten, Stichwörter, Passwörter maskieren] --> IDX[(Wazuh Indexer / OpenSearch)]
@@ -28,6 +30,8 @@ flowchart LR
   IDX --> DIG[digest.py]
   RSS --> CRAWL[rss.py] --> RDB[(SQLite: Feeds)] --> DIG
   NINA --> DIG
+  DW -->|nur Metadaten| DIG
+  DIG <-->|Domains, optional| HR
   CRAWL <-->|einordnen| LLM[Sprachmodell: Ollama oder Bedrock, optional]
   DIG <-->|zusammenfassen| LLM
   DIG --> FIRM[firmen.py: Lieferkette, Domains prüfen] --> DIG
@@ -40,6 +44,7 @@ flowchart LR
 - Kurzlage (Sprachmodell, mit Verweis auf die Meldungsnummern)
 - **Lieferkette:** deutsche Firmen aus Leak- und Angriffsmeldungen der letzten 28 Tage mit Domain und Quellen, dazu CSV
 - RSS-Lage zu Politik, Militär und Zivilschutz
+- Darkweb: Suche nach eigenen Namen, Opferlisten (ransomware.live, RansomLook) und Infostealer-Zahlen je Domain
 - Amtliche Warnungen für konfigurierte Landkreise
 - Abschnitte nach eigenen Domains, Organisation, Dienstleistern, Branche und eingesetzter Technik
 
