@@ -195,7 +195,7 @@ DISCLAIMER = [
     "darin enthaltene Indikatoren werden zur Auswertung lokal gespeichert (Suchindex: 180 Tage). Zum Abgleich werden bei externen Diensten nur "
     "technische Kennungen wie CVE-Nummern oder Domainnamen abgefragt.",
     "Für Inhalt, Richtigkeit, Vollständigkeit und Aktualität ist die jeweils genannte Quelle verantwortlich. Die Angaben sind nicht unabhängig "
-    "geprüft. Zusammenfassungen und Einstufungen erzeugt ein KI-Sprachmodell unter Anleitung und Prompting eines Cyber-Security-Spezialisten; sie können fehlerhaft sein.",
+    "geprüft. Zusammenfassungen und Einstufungen erzeugt ein lokales, gehärtetes und gesichertes KI-Sprachmodell unter Anleitung und Prompting eines Cyber-Security-Spezialisten; sie können fehlerhaft sein.",
     "Die Nennung einer Person oder eines Unternehmens bestätigt keinen Vorfall. Angaben von Tätergruppen und Propagandakanälen sind unbestätigte "
     "Behauptungen.",
     "Die Informationen stellen keine Rechts- oder sonstige Beratung dar und werden ohne Gewähr bereitgestellt; eine Haftung ist ausgeschlossen, "
