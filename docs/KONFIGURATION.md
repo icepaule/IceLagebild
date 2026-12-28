@@ -65,6 +65,7 @@ legt der Sammler fest (`collector/channels.txt`).
 | `companies` | `days`, `verify_domains`; Block weg = keine Lieferkettenliste |
 | `rss` | `days`, `feeds` (Name → URL); Block weg = kein RSS |
 | `darkweb` | siehe unten; wirkt nur zusammen mit `companies` |
+| `config.json: report.disclaimer` | Liste von Absätzen; ersetzt den Standard-Hinweis am Ende der Mail. Aussagen zu Speicherung und Abfragen an die eigene Installation anpassen |
 | `config.json: homeassistant` | `dir` (Ausgabe je Kachel), `editor` (Übergabeordner), siehe [HOMEASSISTANT.md](HOMEASSISTANT.md) |
 | `bedrohungen` | Top-Liste, Muster in `config/demo/bedrohungen.example.yaml`: `top`, `hours`, `assess` (wie viele das Modell bewertet), `query`, `profile`, `platforms` (Name → Muster), `generic`, `feeds` |
 

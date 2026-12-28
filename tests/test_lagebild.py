@@ -90,6 +90,10 @@ class Tests(unittest.TestCase):
         self.assertNotIn("![x]", out["sec_own"][1]); self.assertNotIn("<img", out["sec_own"][1].replace("\\<", ""))
         self.assertNotIn("](javascript", out["sec_own"][1])
 
+    def test_disclaimer_in_mail(self):
+        page = mailhtml.document({"classification": "TLP:GREEN"}, 24, ("ok", "#000000", "#ffffff"), [], "", [], [], [], None, "f")
+        self.assertIn("Rechtlicher Hinweis", page); self.assertIn("TLP:GREEN", page)
+
     def test_html_escaped(self):
         d = {"nr": 1, "severity": "hoch", "date": "2026-01-01T00:00", "channel": "c", "source_type": "news", "topic": "t",
              "keyword": [], "title": "<script>", "text": "http://x", "link": "https://t.me/x/1"}

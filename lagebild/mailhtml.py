@@ -188,6 +188,20 @@ def feeds(items, errors, days, names):
         out += row("Nichts mit Bezug zu Deutschland, NATO oder Europa.", "font-size:13px;padding:4px 28px")
     return out
 
+# Ersetzbar ueber config.json report.disclaimer (Liste von Absaetzen). Aussagen muessen zur Installation passen.
+DISCLAIMER = [
+    "Diese Zusammenstellung wurde nach bestem Wissen und Gewissen automatisiert und ausschließlich aus öffentlich zugänglichen Quellen erstellt.",
+    "Die Auswertung erfolgt lokal auf eigener Infrastruktur; Meldungstexte werden nicht an externe KI- oder Analysedienste übermittelt. Meldungen und "
+    "darin enthaltene Indikatoren werden zur Auswertung lokal gespeichert (Suchindex: 180 Tage). Zum Abgleich werden bei externen Diensten nur "
+    "technische Kennungen wie CVE-Nummern oder Domainnamen abgefragt.",
+    "Für Inhalt, Richtigkeit, Vollständigkeit und Aktualität ist die jeweils genannte Quelle verantwortlich. Die Angaben sind nicht unabhängig "
+    "geprüft. Zusammenfassungen und Einstufungen erzeugt ein KI-Sprachmodell; sie können fehlerhaft sein.",
+    "Die Nennung einer Person oder eines Unternehmens bestätigt keinen Vorfall. Angaben von Tätergruppen und Propagandakanälen sind unbestätigte "
+    "Behauptungen.",
+    "Die Informationen stellen keine Rechts- oder sonstige Beratung dar und werden ohne Gewähr bereitgestellt; eine Haftung ist ausgeschlossen, "
+    "soweit gesetzlich zulässig. Für verlinkte Inhalte ist deren Anbieter verantwortlich; das Öffnen erfolgt auf eigenes Risiko.",
+]
+
 def document(cfg, hours, status, tile_items, warn_html, summaries, sections, stats, dashboard_url, footer, companies_html=''):
     cls = cfg.get("classification", "TLP:AMBER")
     org = cfg.get("organisation", "")
@@ -206,6 +220,9 @@ def document(cfg, hours, status, tile_items, warn_html, summaries, sections, sta
         body += row(f"<a href='{html.escape(dashboard_url)}' style='{FONT};background:{NAVY};color:#ffffff;text-decoration:none;font-size:13px;font-weight:bold;padding:9px 18px;border-radius:4px'>Zum Dashboard</a>",
                     "padding:20px 28px 4px")
     body += row(html.escape(footer), f"padding:18px 24px;font-size:11px;color:{GREY};border-top:1px solid {LINE}")
+    paragraphs = cfg.get("disclaimer") or DISCLAIMER + [f"Vertraulich. Weitergabe nur gemäß {cfg.get('classification', 'TLP:AMBER')}."]
+    body += row("<b>Rechtlicher Hinweis</b>" + "".join(f"<div style='padding-top:5px'>{html.escape(x)}</div>" for x in paragraphs),
+                f"padding:0 24px 20px;font-size:11px;line-height:1.45;color:{GREY}")
     return ("<!doctype html><html lang='de'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'></head>"
             f"<body style='margin:0;padding:0;background:{PAPER}'>" + table(
                 f"<tr><td align='center' style='padding:16px 8px'><table role='presentation' width='720' cellpadding='0' cellspacing='0' border='0' bgcolor='#ffffff' "
