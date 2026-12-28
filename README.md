@@ -43,6 +43,7 @@ flowchart LR
 - Ampel und Kennzahlen, TLP-Kennzeichnung
 - Kurzlage (Sprachmodell, mit Verweis auf die Meldungsnummern)
 - **Lieferkette:** deutsche Firmen aus Leak- und Angriffsmeldungen der letzten 28 Tage mit Domain und Quellen, dazu CSV
+- **Top 15 Bedrohungen** des Tages mit Belegen (CISA KEV, EPSS, Metasploit, Exploit-DB, NVD) und Einordnung durch ein lokales Modell
 - RSS-Lage zu Politik, Militär und Zivilschutz
 - Darkweb: Suche nach eigenen Namen, Opferlisten (ransomware.live, RansomLook) und Infostealer-Zahlen je Domain
 - Amtliche Warnungen für konfigurierte Landkreise

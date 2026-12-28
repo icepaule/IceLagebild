@@ -111,6 +111,40 @@ def darkweb(d, days, own_stealer, stealer_state):
                    + (f", zuletzt {s['last']}" if s["last"] else ""), "font-size:13px;padding:2px 28px 0")
     return out
 
+EASE_COLOR = {5: "#7f1d1d", 4: "#b91c1c", 3: "#ea580c", 2: "#ca8a04", 1: "#6b7280"}
+LEVEL = {0: "keine", 1: "gering", 2: "mittel", 3: "hoch"}
+
+def threats(t, names):
+    """Top-Bedrohungen mit Belegen, damit die Einstufung nachpruefbar bleibt."""
+    out = heading(f"Top {len(t['items'])} Bedrohungen des Tages", "#7f1d1d")
+    out += row(f"Aus {t['candidates']} Meldungen. Leichtigkeit und Folgen schätzt ein lokales Sprachmodell; die roten und grauen Marken sind prüfbare Belege.",
+               f"font-size:11px;color:{GREY};padding:4px 28px 0")
+    if t["errors"]:
+        out += row(f"<b>Quelle ausgefallen:</b> {html.escape(', '.join(t['errors']))}", "color:#b91c1c;font-size:12px;padding:4px 28px 0")
+    for n, i in enumerate(t["items"], 1):
+        a, f, ease = i.get("ai") or {}, i["facts"], i["ease"]
+        marks = [badge("aktiv ausgenutzt (KEV)", "#b91c1c")] if f["kev"] else []
+        marks += [badge("Metasploit-Modul", "#b91c1c")] if f["msf"] else []
+        marks += [badge("Exploit öffentlich", "#b91c1c")] if f["edb"] else []
+        if f["cve"]:
+            marks += [badge(f"EPSS {f['epss']:.0%}", "#475569")] + ([badge(f"CVSS {f['cvss']}", "#475569")] if f["cvss"] else [])
+        links = " · ".join(f"<a href='{html.escape(u)}' style='color:#1d4ed8'>{e(label[:30])}</a>" for label, u in i["links"][:3])
+        if f["cve"]:
+            links += f" · <a href='https://nvd.nist.gov/vuln/detail/{html.escape(f['cve'])}' style='color:#1d4ed8'>{html.escape(f['cve'])}</a>"
+        out += row(table(
+            f"<tr><td width='30' valign='top' style='{FONT};font-size:20px;font-weight:bold;color:{EASE_COLOR[ease]}'>{n}</td><td style='{FONT}'>"
+            f"<div style='font-size:14px;font-weight:bold;color:#111827'>{e(a.get('title') or i['title'][:140])}</div>"
+            f"<div style='padding:3px 0'>{badge('Umsetzung: ' + names[ease], EASE_COLOR[ease])} {' '.join(marks)}</div>"
+            f"<div style='font-size:12px;color:{GREY}'>{e(', '.join(i['platforms']) or 'plattformübergreifend')} · Privat: <b>{LEVEL[a['private']] if a else '?'}</b>"
+            f" · Bank: <b>{LEVEL[a['bank']] if a else '?'}</b></div>"
+            f"<div style='font-size:13px;line-height:1.4;padding-top:2px'>{e(a.get('summary') or i['text'][:300])}</div>"
+            + (f"<div style='font-size:12px;color:#374151'><b>Angreifer:</b> {e(a['ease_reason'])}</div>"
+               f"<div style='font-size:12px;color:#14532d'><b>Zu tun:</b> {e(a['action'])}</div>" if a else
+               "<div style='font-size:12px;color:#b91c1c'>Ohne Einordnung durch das Modell.</div>")
+            + (f"<div style='font-size:12px;color:{GREY}'>+ {i['more']} weitere Meldung(en) zum selben Produkt</div>" if i.get("more") else "")
+            + f"<div style='font-size:12px;padding-top:2px'>{links}</div></td></tr>"), f"padding:10px 28px 4px;border-bottom:1px solid {LINE}")
+    return out
+
 def companies(c, limit=60):
     """Tabelle der genannten Firmen. Domains entschaerft (nicht anklicken), Quellen anklickbar."""
     cell = f"{FONT};font-size:12px;padding:6px 6px;border-bottom:1px solid {LINE};vertical-align:top"

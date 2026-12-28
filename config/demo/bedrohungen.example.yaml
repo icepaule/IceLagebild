@@ -1,0 +1,24 @@
+bedrohungen:
+  top: 15
+  hours: 36
+  assess: 45
+  query: 'source_type:news OR channel:"CVE Notify"'
+  profile: >
+    Schutzbedarf einer Privatperson (iPhone, Windows 11, Outlook, Microsoft 365, eigene Linux-Server) und einer regulierten Bank
+    in Deutschland (DORA, BaFin; Outlook, Microsoft 365, AWS, Windows Server, RHEL 8/9, Ubuntu, iPhone).
+  platforms:
+    Outlook: '\boutlook\b|exchange server|\bowa\b'
+    iPhone/iOS: 'iphone|ipados|(?<!cisco )\bios\b(?! x[er])'
+    AWS: '\baws\b|amazon web services|\bec2\b|\bs3\b|amazon (linux|eks|ecs)'
+    M365: 'microsoft 365|\bm365\b|office 365|sharepoint|onedrive|microsoft teams|\bentra\b|azure ad'
+    Ubuntu: 'ubuntu|linux kernel|\bopenssh\b|\bsudo\b|\bglibc\b'
+    RHEL 8: 'red hat|\brhel\b|linux kernel|\bopenssh\b|\bsudo\b|\bglibc\b'
+    RHEL 9: 'red hat|\brhel\b|linux kernel|\bopenssh\b|\bsudo\b|\bglibc\b'
+    Windows 11: 'windows(?! server)|microsoft defender|\bntlm\b'
+    Windows Server: 'windows server|active directory|exchange server|hyper-v|\bsmbv?\d?\b|remote desktop|\brdp\b|kerberos'
+  generic: 'phishing|smishing|banking.?trojan|infostealer|stealer|ransomware|zero.?day|actively exploited|supply.chain|deepfake|sparkasse|volksbank|online.?banking|sim.?swap|qr.?code'
+  feeds:
+    CERT-Bund: {url: 'https://wid.cert-bund.de/content/public/securityAdvisory/rss'}
+    Microsoft MSRC: {url: 'https://api.msrc.microsoft.com/update-guide/rss', hosts: [msrc.microsoft.com]}
+    AWS Security: {url: 'https://aws.amazon.com/security/security-bulletins/rss/feed/'}
+    Ubuntu Security: {url: 'https://ubuntu.com/security/notices/rss.xml'}

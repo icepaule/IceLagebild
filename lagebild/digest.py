@@ -3,7 +3,7 @@
 import sys
 from email.message import EmailMessage
 from common import *
-import darkweb, firmen, llm, mailer, mailhtml, rss, warnungen
+import bedrohungen, darkweb, firmen, llm, mailer, mailhtml, rss, warnungen
 
 REPORT = load_yaml("report.yaml")
 CFG_R = CFG.get("report") or {}
@@ -82,6 +82,17 @@ def main():
         rss_items = rss.recent(db, rdays)
         rss_html = mailhtml.feeds(rss_items, errors, rdays, ", ".join(rc["feeds"]))
         print("RSS relevant:", len(rss_items), errors)
+    bc, threat_html = REPORT.get("bedrohungen"), ""
+    if bc:
+        os.makedirs(STATE_DIR, exist_ok=True)
+        body_q = {"size": 400, "sort": [{"date": "desc"}], "query": {"bool": {"must_not": [{"term": {"noise": True}}], "filter": [
+            {"range": {"date": {"gte": f"now-{bc.get('hours', 36)}h"}}}, {"query_string": {"query": bc.get("query", "source_type:news")}}]}}}
+        r = s.post(f"{ES}/{INDEX}/_search", json=body_q, timeout=120); r.raise_for_status()
+        news = [{"source": d["channel"][:40], "title": d["title"], "text": d["text"], "link": d["link"], "date": d["date"][:10]}
+                for d in (h["_source"] for h in r.json()["hits"]["hits"])]
+        top = bedrohungen.collect(news, bc, STATE_DIR)
+        threat_html = mailhtml.threats(top, bedrohungen.EASE)
+        print("Bedrohungen:", len(top["items"]), "von", top["candidates"], "| bewertet:", sum(bool(i.get("ai")) for i in top["items"]), top["errors"])
     cc = REPORT.get("companies")
     dark, dark_html = None, ""
     comp = None
@@ -124,7 +135,7 @@ def main():
                              [("Themen", b("topic"), "#1d4ed8"), ("Stichwörter", b("kw"), "#0f766e"), ("Schwachstellen (CVE)", b("cve"), "#b91c1c")], dash,
                              CFG_R.get("footer", "") + f" Automatisch aus {agg['ch']['value']} öffentlichen Kanälen erstellt. Inhalte sind ungeprüft, "
                              "Angaben von Tätergruppen sind Behauptungen. Adressen im Text sind entschärft (hxxp); Links nicht unbedacht öffnen.",
-                             dark_html + (mailhtml.companies(comp) if comp else "") + rss_html)
+                             threat_html + dark_html + (mailhtml.companies(comp) if comp else "") + rss_html)
     os.makedirs(STATE_DIR, exist_ok=True)
     with open(STATE_DIR + "/last_digest.html", "w") as f:
         f.write(body)

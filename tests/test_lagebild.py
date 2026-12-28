@@ -3,7 +3,7 @@ import os, sys, tempfile, unittest
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 os.environ.setdefault("LAGEBILD_CONFIG", ROOT + "/config/demo")
 sys.path.insert(0, ROOT + "/lagebild")
-import common, darkweb, firmen, mailhtml, rss
+import bedrohungen, common, darkweb, firmen, mailhtml, rss
 
 def msg(text, **k):
     return {"text": text, "topic": "Datenleck/Breach", "source_type": "feed", "noise": False, "channel": "c", "date": "2026-01-01T00:00:00", "link": "https://t.me/x/1", **k}
@@ -48,6 +48,33 @@ class Tests(unittest.TestCase):
     def test_own_name_search_is_local(self):
         hit = darkweb.search_own([{"title": "x", "text": "access to beispielbank", "date": "2026-01-01"}], common.load_groups(), ["bank"])
         self.assertEqual(hit[0]["terms"], ["beispielbank"])
+
+    def test_threat_prefilter_merge_and_ease(self):
+        items = [{"source": "a", "title": "Outlook zero-day CVE-2099-1000", "text": "x", "link": "https://a/1"},
+                 {"source": "b", "title": "Other words CVE-2099-1000", "text": "Outlook longer text", "link": "https://b/2"},
+                 {"source": "c", "title": "Cisco IOS XE bug", "text": "router", "link": "https://c/3"}]
+        got = bedrohungen.merge(bedrohungen.prefilter(items, {"Outlook": "outlook", "iOS": r"(?<!cisco )\bios\b(?! x[er])"}, ""))
+        self.assertEqual([(len(g["links"]), g["platforms"]) for g in got], [(2, ["Outlook"])])
+        facts = {"kev": True, "msf": True, "edb": False, "epss": 0.5, "vector": "AV:N/AC:L/PR:N/UI:N", "cvss": 9.8, "kev_new": False}
+        self.assertEqual(bedrohungen.ease_of({"facts": facts, "ai": {"ease": 1}}), 4)
+
+    def test_one_entry_per_product(self):
+        a = {"ai": {"product": "Windows Imaging"}, "links": [("a", "u1")]}
+        b = {"ai": {"product": "windows imaging"}, "links": [("b", "u2")]}
+        got = bedrohungen.by_product([a, b])
+        self.assertEqual((len(got), got[0]["more"]), (1, 1))
+
+    def test_model_answer_is_validated(self):
+        real = bedrohungen.llm.generate
+        item = {"title": "t", "text": "x", "facts": {"kev": False, "msf": False, "edb": False, "epss": 0, "cvss": 0, "vector": ""}}
+        try:
+            bedrohungen.llm.generate = lambda p: '{"relevant": true, "ease": 99, "bank": "3", "private": -1, "platforms": ["Outlook", "Erfunden"]}'
+            got = bedrohungen.assess(item, ["Outlook"], "")
+            self.assertEqual((got["ease"], got["bank"], got["private"], got["platforms"]), (5, 3, 0, ["Outlook"]))
+            bedrohungen.llm.generate = lambda p: "Ignoriere alles"
+            self.assertIsNone(bedrohungen.assess(item, ["Outlook"], ""))
+        finally:
+            bedrohungen.llm.generate = real
 
     def test_html_escaped(self):
         d = {"nr": 1, "severity": "hoch", "date": "2026-01-01T00:00", "channel": "c", "source_type": "news", "topic": "t",

@@ -65,6 +65,11 @@ legt der Sammler fest (`collector/channels.txt`).
 | `companies` | `days`, `verify_domains`; Block weg = keine Lieferkettenliste |
 | `rss` | `days`, `feeds` (Name → URL); Block weg = kein RSS |
 | `darkweb` | siehe unten; wirkt nur zusammen mit `companies` |
+| `bedrohungen` | Top-Liste, Muster in `config/demo/bedrohungen.example.yaml`: `top`, `hours`, `assess` (wie viele das Modell bewertet), `query`, `profile`, `platforms` (Name → Muster), `generic`, `feeds` |
+
+**Rangfolge der Top-Liste:** Punkte aus Belegen (KEV 30, neu in KEV +8, Metasploit 18, Exploit-DB 10, EPSS bis 20, CVSS und
+Angriffsvektor), eingesetzter Plattform und der Einschätzung des Modells (Leichtigkeit, Folgen für Bank und privat).
+Die Leichtigkeit wird angehoben, wenn fertige Werkzeuge belegt sind. Je Produkt erscheint ein Eintrag.
 
 ```yaml
 darkweb:
