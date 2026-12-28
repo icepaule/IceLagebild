@@ -12,7 +12,7 @@ sudo sysctl -w vm.max_map_count=262144
 docker compose -f lab/docker-compose.yml up -d --build
 ```
 Nach etwa zwei Minuten: Dashboard <http://localhost:5601/app/dashboards>, Lage-Mail in der Testsenke <http://localhost:8025>.
-Im AWS-Sandbox-Konto: [docs/LAB-AWS.md](docs/LAB-AWS.md). Echtbetrieb: [docs/PORTIERUNG.md](docs/PORTIERUNG.md).
+Im AWS-Sandbox-Konto: [docs/LAB-AWS.md](docs/LAB-AWS.md). Echtbetrieb: [docs/PORTIERUNG.md](docs/PORTIERUNG.md), alle Einstellungen: [docs/KONFIGURATION.md](docs/KONFIGURATION.md).
 
 ## Datenfluss
 ```mermaid
