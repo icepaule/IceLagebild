@@ -54,7 +54,8 @@ def check_report(new, old):
             url = feed if isinstance(feed, str) else (feed or {}).get("url", "")
             u = urlparse(url)
             need(u.scheme == "https" and u.hostname and "." in u.hostname and not re.match(r"^[\d.]+$|.*\.(local|lan|internal)$", u.hostname), f"Feed nur über https und öffentliche Namen: {url}")
-    for pattern in [*((new.get("bedrohungen") or {}).get("platforms") or {}).values(), (new.get("bedrohungen") or {}).get("generic") or ""]:
+    for pattern in [*((new.get("bedrohungen") or {}).get("platforms") or {}).values(), (new.get("bedrohungen") or {}).get("generic") or "",
+                    *(p if isinstance(p := (new.get("bedrohungen") or {}).get("priority") or {}, dict) else {"": p}).values()]:
         need(len(pattern) <= 1000, "Suchmuster zu lang")
         re.compile(pattern)
 

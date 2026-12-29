@@ -70,7 +70,7 @@ class Tests(unittest.TestCase):
                 f'<updated>{now}</updated><summary>EUDI</summary></entry></feed>').encode()
         got = bedrohungen.feed_items("x", {"url": "https://example.org/f"}, 24, fetch=lambda u: type("R", (), {"content": feed})())
         self.assertEqual([(i["title"], i["link"]) for i in got], [("Wallet Demo", "https://example.org/a")])
-        self.assertTrue(bedrohungen.prefilter(got, {}, "", "eudi")[0]["priority"])
+        self.assertEqual(bedrohungen.prefilter(got, {}, "", {"ausweis": "eudi"})[0]["topic"], "ausweis")
 
     def test_model_answer_is_validated(self):
         real = bedrohungen.llm.generate

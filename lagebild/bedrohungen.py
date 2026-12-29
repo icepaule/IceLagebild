@@ -84,14 +84,18 @@ def prefilter(items, platforms, generic, priority=""):
     """Nur was eine eingesetzte Plattform oder eine allgemeine Bedrohung nennt; CVE-Liste und Plattformen ergaenzen."""
     rx = {n: re.compile(p, re.I) for n, p in platforms.items()}
     gx = re.compile(generic, re.I) if generic else None
-    px = re.compile(priority, re.I) if priority else None
+    # priority: Name -> Muster; der Name fasst Meldungen zum selben Thema zusammen (ein Muster allein geht auch)
+    if isinstance(priority, str):
+        priority = {"schwerpunkt": priority} if priority else {}
+    px = {n: re.compile(p, re.I) for n, p in (priority or {}).items()}
     out = []
     for it in items:
         text = it["title"] + "\n" + it["text"]
         found = [n for n, r in rx.items() if r.search(text)]
-        first = bool(px and px.search(text))
+        topic = next((n for n, r in px.items() if r.search(text)), "")
+        first = bool(topic)
         if found or first or (gx and gx.search(text)):
-            out.append(dict(it, platforms=found, priority=first, cves=sorted({c.upper() for c in CVE.findall(text)})[:12]))
+            out.append(dict(it, platforms=found, priority=first, topic=topic, cves=sorted({c.upper() for c in CVE.findall(text)})[:12]))
     return out
 
 def merge(items):
@@ -182,6 +186,8 @@ def assess(item, platforms, profile):
         "ease: 5 = massenhaft automatisierbar, ohne Anmeldung und ohne Zutun des Opfers; 3 = Zutun des Opfers oder Zugang nötig; 1 = nur unter "
         "seltenen Bedingungen. private/bank: Bedrohung für die Privatperson bzw. die Bank (0 = keine, 3 = hoch). relevant=false bei Werbung, "
         "Nebensachen oder wenn keine Bedrohung beschrieben ist. Nichts erfinden.\n"
+        + ("Diese Meldung betrifft ein Schwerpunktthema des Profils: Sie ist relevant, auch wenn keine Plattform der Liste betroffen ist. "
+           "Nur bei reiner Werbung relevant=false.\n" if item.get("priority") else "") +
         f"Belege: {evidence}\nTitel: {item['title']}\nText: {item['text'][:2500]}")
     m = re.search(r"\{.*\}", answer, re.S)
     try:
@@ -199,7 +205,7 @@ def by_product(items):
     out, seen = [], {}
     for i in items:
         name = re.sub(r"\([^)]*\)", "", ((i.get("ai") or {}).get("product") or "").lower())
-        key = re.sub(r"^microsoft\s+|\W+", "", name.strip())
+        key = i.get("topic") or re.sub(r"^microsoft\s+|\W+", "", name.strip())   # Schwerpunktthema: ein Eintrag je Thema
         if key and key in seen:
             top = seen[key]
             top["more"] = top.get("more", 0) + 1
@@ -226,7 +232,7 @@ def rank(items, conf, state_dir, kev, msf, edb, errors):
     names, out = list(conf["platforms"]), []
     for i in pool:
         i["facts"] = facts(i, kev, msf, edb, epss, nvd)
-        key = hashlib.sha256(("v2" + i["title"] + i["text"][:2500]).encode()).hexdigest()[:24]
+        key = hashlib.sha256(("v2" + ("p" if i.get("priority") else "") + i["title"] + i["text"][:2500]).encode()).hexdigest()[:24]
         i["ai"] = cache.get(key) or assess(i, names, conf.get("profile", ""))
         if i["ai"]:
             cache[key] = i["ai"]
