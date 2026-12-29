@@ -64,6 +64,14 @@ class Tests(unittest.TestCase):
         got = bedrohungen.by_product([a, b])
         self.assertEqual((len(got), got[0]["more"]), (1, 1))
 
+    def test_atom_feed_and_priority_topic(self):
+        now = bedrohungen.datetime.now(bedrohungen.timezone.utc).isoformat()
+        feed = (f'<feed xmlns="http://www.w3.org/2005/Atom"><entry><title>Wallet Demo</title><link href="https://example.org/a"/>'
+                f'<updated>{now}</updated><summary>EUDI</summary></entry></feed>').encode()
+        got = bedrohungen.feed_items("x", {"url": "https://example.org/f"}, 24, fetch=lambda u: type("R", (), {"content": feed})())
+        self.assertEqual([(i["title"], i["link"]) for i in got], [("Wallet Demo", "https://example.org/a")])
+        self.assertTrue(bedrohungen.prefilter(got, {}, "", "eudi")[0]["priority"])
+
     def test_model_answer_is_validated(self):
         real = bedrohungen.llm.generate
         item = {"title": "t", "text": "x", "facts": {"kev": False, "msf": False, "edb": False, "epss": 0, "cvss": 0, "vector": ""}}

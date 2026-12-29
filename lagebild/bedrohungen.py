@@ -16,6 +16,7 @@ CVE = re.compile(r"CVE-\d{4}-\d{4,7}", re.I)
 KEV_URL = "https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json"
 MSF_URL = "https://raw.githubusercontent.com/rapid7/metasploit-framework/master/db/modules_metadata_base.json"
 EDB_URL = "https://gitlab.com/exploit-database/exploitdb/-/raw/main/files_exploits.csv"
+ATOM = "{http://www.w3.org/2005/Atom}"
 EASE = {5: "sehr leicht", 4: "leicht", 3: "mittel", 2: "schwer", 1: "sehr schwer"}
 
 def cached(path, hours, produce):
@@ -59,29 +60,38 @@ def feed_items(name, conf, hours, fetch=get):
         raise ValueError("Feed mit DOCTYPE abgelehnt")
     hosts = set(conf.get("hosts") or [urlparse(conf["url"]).hostname])
     cut, out = datetime.now(timezone.utc) - timedelta(hours=hours), []
-    for x in ET.fromstring(content).findall(".//item"):
-        link = (x.findtext("link") or "").strip()
+    root = ET.fromstring(content)
+    for x in root.findall(".//item") + root.findall(f"{ATOM}entry"):
+        atom = x.tag == f"{ATOM}entry"
+        if atom:
+            link = next((l.get("href", "") for l in x.findall(f"{ATOM}link") if l.get("rel", "alternate") == "alternate"), "").strip()
+        else:
+            link = (x.findtext("link") or "").strip()
         try:
-            when = parsedate_to_datetime(x.findtext("pubDate"))
-        except (TypeError, ValueError):
+            when = (datetime.fromisoformat((x.findtext(f"{ATOM}published") or x.findtext(f"{ATOM}updated")).replace("Z", "+00:00")) if atom
+                    else parsedate_to_datetime(x.findtext("pubDate")))
+        except (TypeError, ValueError, AttributeError):
             continue
         when = when if when.tzinfo else when.replace(tzinfo=timezone.utc)
         if when < cut or urlparse(link).scheme != "https" or urlparse(link).hostname not in hosts:
             continue
-        body = " ".join(html.unescape(re.sub(r"<[^>]+>", " ", x.findtext("description") or "")).split())
-        out.append({"source": name, "title": " ".join((x.findtext("title") or "").split())[:200], "text": body[:2500], "link": link, "date": when.date().isoformat()})
+        summary = (x.findtext(f"{ATOM}summary") or x.findtext(f"{ATOM}content")) if atom else x.findtext("description")
+        body = " ".join(html.unescape(re.sub(r"<[^>]+>", " ", summary or "")).split())
+        out.append({"source": name, "title": " ".join((x.findtext(f"{ATOM}title" if atom else "title") or "").split())[:200], "text": body[:2500], "link": link, "date": when.date().isoformat()})
     return out
 
-def prefilter(items, platforms, generic):
+def prefilter(items, platforms, generic, priority=""):
     """Nur was eine eingesetzte Plattform oder eine allgemeine Bedrohung nennt; CVE-Liste und Plattformen ergaenzen."""
     rx = {n: re.compile(p, re.I) for n, p in platforms.items()}
     gx = re.compile(generic, re.I) if generic else None
+    px = re.compile(priority, re.I) if priority else None
     out = []
     for it in items:
         text = it["title"] + "\n" + it["text"]
         found = [n for n, r in rx.items() if r.search(text)]
-        if found or (gx and gx.search(text)):
-            out.append(dict(it, platforms=found, cves=sorted({c.upper() for c in CVE.findall(text)})[:12]))
+        first = bool(px and px.search(text))
+        if found or first or (gx and gx.search(text)):
+            out.append(dict(it, platforms=found, priority=first, cves=sorted({c.upper() for c in CVE.findall(text)})[:12]))
     return out
 
 def merge(items):
@@ -98,6 +108,7 @@ def merge(items):
                 first["links"].append((it["source"], it["link"]))
             first["platforms"] = list(dict.fromkeys(first["platforms"] + it["platforms"]))
             first["cves"] = sorted(set(first["cves"]) | set(it["cves"]))[:12]
+            first["priority"] = first.get("priority") or it.get("priority", False)
             if len(it["text"]) > len(first["text"]):
                 first["text"] = it["text"]
         for k in keys:
@@ -117,6 +128,7 @@ def vector_ease(vector):
 def score(item):
     f, a = item["facts"], item.get("ai") or {}
     points = 30 * f["kev"] + 8 * f["kev_new"] + 18 * f["msf"] + 10 * f["edb"] + 20 * f["epss"] + vector_ease(f["vector"]) + f["cvss"]
+    points += 30 * bool(item.get("priority"))   # Schwerpunktthema, auch ohne CVE
     points += 8 * bool(item["platforms"]) + 4 * a.get("ease", 2) + 7 * a.get("bank", 1) + 4 * a.get("private", 1)
     return round(points)
 
@@ -240,7 +252,7 @@ def collect(news, conf, state_dir):
     fresh = (datetime.now() - timedelta(days=3)).date().isoformat()
     items += [{"source": "CISA KEV", "title": f"{c} neu als ausgenutzt gelistet", "text": c, "date": d,
                "link": f"https://nvd.nist.gov/vuln/detail/{c}"} for c, d in kev.items() if d >= fresh]
-    cand = prefilter(items, conf["platforms"], conf.get("generic", "")) + \
+    cand = prefilter(items, conf["platforms"], conf.get("generic", ""), conf.get("priority", "")) + \
         [dict(i, platforms=[], cves=[i["text"]]) for i in items if i["source"] == "CISA KEV" and not re.search(conf.get("generic") or "$^", i["text"])]
     merged = merge(cand)
     return {"items": rank(merged, conf, state_dir, kev, msf, edb, errors), "candidates": len(merged), "errors": errors}
