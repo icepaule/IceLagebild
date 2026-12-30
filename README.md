@@ -1,5 +1,7 @@
 # IceLagebild
 
+![IceLagebild](docs/social/titel.png)
+
 Tägliches Cyber- und Sicherheitslagebild aus öffentlichen Telegram-Kanälen, amtlichen Warnungen und RSS-Feeds:
 Suchindex mit Dashboard (Wazuh Dashboard oder OpenSearch Dashboards) und eine gestaltete Lage-Mail.
 
