@@ -99,7 +99,7 @@ def darkweb(d, days, own_stealer, stealer_state):
     out = heading(f"Darkweb: eigene Namen ({days} Tage)", "#7f1d1d", len(d["hits"]))
     if d["errors"]:
         out += row(f"<b>Quelle ausgefallen:</b> {html.escape(', '.join(d['errors']))}", "color:#b91c1c;font-size:13px;padding:4px 28px")
-    for h in d["hits"][:15]:
+    for h in d["hits"][:10]:
         out += row(f"{badge('TREFFER', '#b91c1c')} <b>{e(h['title'][:120])}</b> <span style='color:{GREY};font-size:12px'>{e(h['group'])} · {h['date']} · "
                    f"{e(', '.join(h['terms']))}</span>", "font-size:13px;padding:6px 28px 0")
     if not d["hits"]:
@@ -126,6 +126,9 @@ def threats(t, names):
         marks = [badge("aktiv ausgenutzt (KEV)", "#b91c1c")] if f["kev"] else []
         marks += [badge("Metasploit-Modul", "#b91c1c")] if f["msf"] else []
         marks += [badge("Exploit öffentlich", "#b91c1c")] if f["edb"] else []
+        marks += [badge("Nuclei-Vorlage", "#b91c1c")] if f.get("nuclei") else []
+        marks += [badge("PoC auf GitHub", "#64748b")] if f.get("poc") else []
+        marks += [badge("MISP: " + ", ".join(f["misp"])[:40], "#64748b")] if f.get("misp") else []
         if f["cve"]:
             marks += [badge(f"EPSS {f['epss']:.0%}", "#475569")] + ([badge(f"CVSS {f['cvss']}", "#475569")] if f["cvss"] else [])
         links = " · ".join(f"<a href='{html.escape(u)}' style='color:#1d4ed8'>{e(label[:30])}</a>" for label, u in i["links"][:3])
@@ -145,12 +148,14 @@ def threats(t, names):
             + f"<div style='font-size:12px;padding-top:2px'>{links}</div></td></tr>"), f"padding:10px 28px 4px;border-bottom:1px solid {LINE}")
     return out
 
-def companies(c, limit=60):
+FINANCE = re.compile(r"banking|insurance|financ|bank|versicher", re.I)
+
+def companies(c, limit=10):
     """Tabelle der genannten Firmen. Domains entschaerft (nicht anklicken), Quellen anklickbar."""
     cell = f"{FONT};font-size:12px;padding:6px 6px;border-bottom:1px solid {LINE};vertical-align:top"
     head = "".join(f"<td bgcolor='{NAVY}' style='{FONT};font-size:11px;font-weight:bold;color:#ffffff;padding:6px'>{x}</td>" for x in ("Firma", "Domain", "Art / Akteur", "Zuletzt", "Quellen"))
     rows = ""
-    for n, r in enumerate(c["rows"][:limit]):
+    for n, r in enumerate(sorted(c["rows"], key=lambda r: not FINANCE.search(r.get("sector") or ""))[:limit]):   # Finanzbranche zuerst
         dom = (f"<b>{html.escape(r['domain'].replace('.', '[.]'))}</b><br><span style='color:{GREY};font-size:10px'>{html.escape(r['how'])}</span>"
                if r["domain"] else f"<span style='color:{GREY}'>nicht ermittelt</span>")
         by_label = {}
@@ -161,7 +166,8 @@ def companies(c, limit=60):
                             for label, us in by_label.items())
         actors = f"<br><span style='color:{GREY}'>{e(', '.join(r['actors']))}</span>" if r["actors"] else ""
         note = f"<br><span style='color:{GREY};font-size:10px'>{html.escape(r['note'])}</span>" if r.get("note") else ""
-        rows += (f"<tr bgcolor='{'#ffffff' if n % 2 == 0 else '#f9fafb'}'><td style='{cell};font-weight:bold'>{e(r['name'])}<br><span style='color:{GREY};font-weight:normal;font-size:10px'>{e(r.get('sector', ''))}</span></td><td style='{cell}'>{dom}{stealer(r.get('stealer'))}</td>"
+        rows += (f"<tr bgcolor='{'#ffffff' if n % 2 == 0 else '#f9fafb'}'><td style='{cell};font-weight:bold'>{e(r['name'])}<br><span style='color:{GREY};font-weight:normal;font-size:10px'>{e(r.get('sector', ''))}</span>"
+                 f"{'<br>' + badge('Finanzbranche', '#b91c1c') if FINANCE.search(r.get('sector') or '') else ''}</td><td style='{cell}'>{dom}{stealer(r.get('stealer'))}</td>"
                  f"<td style='{cell}'>{e(', '.join(r['kinds']))}{actors}{note}</td><td style='{cell};white-space:nowrap'>{html.escape(r['last'])}</td><td style='{cell}'>{links}</td></tr>")
     out = heading(f"Lieferkette: deutsche Firmen in Leak- und Angriffsmeldungen ({c['days']} Tage)", "#b91c1c", len(c["rows"]))
     out += row("Nennungen sind Behauptungen der Quellen, kein bestätigter Vorfall. Prüfen: Besteht eine Geschäftsbeziehung oder Schnittstelle? "
@@ -174,18 +180,51 @@ def companies(c, limit=60):
                    "und Hudson Rock, soweit angegeben.", f"font-size:11px;color:{GREY};padding:6px 28px 0")
     return out
 
-def feeds(items, errors, days, names):
+def feeds(items, errors, days, names, limit=10):
     """Eintraege aus den RSS-Quellen (Politik, Militaer, Zivilschutz ...)."""
     out = heading(f"{names}: Politik, Militär, Zivilschutz ({days} Tage)", "#4c1d95", len(items))
     if errors:
         out += row(f"<b>Abruf fehlgeschlagen:</b> {html.escape(', '.join(errors))}", "color:#b91c1c;font-size:13px;padding:4px 28px")
-    for x in items[:15]:
+    for x in items[:limit]:
         mark = badge(x["category"], "#4c1d95") + (" " + badge("DEUTSCHLAND", "#b91c1c") if x["relevance"] == 3 else "")
         out += row(f"{mark} &nbsp;<a href='{html.escape(x['link'])}' style='color:#1d4ed8;font-weight:bold'>{e(x['title'])}</a> "
                    f"<span style='color:{GREY};font-size:12px'>{html.escape(x['date'])}</span><br>{e(x['summary'])}",
                    f"font-size:13px;line-height:1.4;padding:8px 28px 0")
     if not items:
         out += row("Nichts mit Bezug zu Deutschland, NATO oder Europa.", "font-size:13px;padding:4px 28px")
+    return out
+
+# Nur in der privaten Fassung (config mail.private_to): eigene Daten, nie an andere Empfaenger.
+PRIVATE_NOTE = ("Ausnahme in dieser privaten Fassung: Die violett markierten Abschnitte stammen aus eigenen, nicht öffentlichen Daten (Bestand der eigenen "
+                "Systeme; Phishing-Berichte zu selbst eingereichten Mails, die mit einem externen Cloud-KI-Dienst erstellt wurden). Nicht weiterleiten.")
+
+def private_block(data, items, kev, limit=10):
+    """Betrifft-mich-Abschnitt: Treffer im eigenen Bestand und Indikatoren aus Phishing-Berichten."""
+    violet, small = "#6d28d9", "font-size:13px;line-height:1.4;padding:6px 28px 0"
+    systems = data.get("systems") or {}
+    out = heading("Nur für dich: eigene Systeme", violet)
+    if data.get("errors"):
+        out += row(f"<b>Quelle ausgefallen:</b> {html.escape(', '.join(data['errors']))}", "color:#b91c1c;font-size:12px;padding:4px 28px 0")
+    hit = [(n, i, systems[i["facts"]["cve"]]) for n, i in enumerate(items, 1) if i["facts"].get("cve") in systems]
+    for n, i, s in hit[:limit]:
+        out += row(f"<b>Top-Bedrohung {n} betrifft:</b> {e(', '.join(s['agents'][:8]))} · {e(i['facts']['cve'])} · Paket {e(', '.join(s['packages']))}", small)
+    if not hit:
+        out += row("Keine der Top-Bedrohungen ist im eigenen Schwachstellenbestand nachgewiesen (nur Systeme mit Agent).", small)
+    known = sorted((c for c in systems if c in kev), key=lambda c: kev[c], reverse=True)
+    out += row(f"<b>Offene, aktiv ausgenutzte Lücken auf eigenen Systemen: {len(known)}</b>", small)
+    for c in known[:limit]:
+        s = systems[c]
+        out += row(f"<a href='https://nvd.nist.gov/vuln/detail/{html.escape(c)}' style='color:#1d4ed8'>{html.escape(c)}</a> · "
+                   f"{e(', '.join(s['packages']))} · {e(', '.join(s['agents'][:6]))} · <span style='color:{GREY}'>KEV seit {html.escape(kev[c])}</span>", small)
+    mails = data.get("phishing") or []
+    out += heading("Phishing: Indikatoren aus eigenen Analysen (7 Tage)", violet, len(mails))
+    for x in mails[:limit]:
+        off = lambda values: e(", ".join(values)).replace(".", "[.]")   # Indikatoren duerfen nirgends anklickbar werden
+        parts = [f"{label}: {off(x[key])}" for label, key in (("Adressen", "urls"), ("Absender-Domain", "domains"), ("Ursprungs-IP", "ips")) if x.get(key)]
+        out += row(f"{badge(x['verdict'], '#b91c1c' if x['verdict'].startswith('HOCH') else '#ea580c')} "
+                   f"<span style='color:{GREY}'>{html.escape(x['date'])}</span><br>" + "<br>".join(parts), small)
+    if not mails:
+        out += row("Keine als Phishing bewerteten Berichte mit Indikatoren.", small)
     return out
 
 # Ersetzbar ueber config.json report.disclaimer (Liste von Absaetzen). Aussagen muessen zur Installation passen.
@@ -217,7 +256,7 @@ def flow_image(url):
                f"datenschutzkonform. Nach außen gehen nur Abfragen zu CVE-Nummern und Domains. <a href='{link}'>Quellcode auf GitHub</a></div>",
                f"padding:0 24px 20px;font-size:11px;line-height:1.45;color:{GREY}")
 
-def document(cfg, hours, status, tile_items, warn_html, summaries, sections, stats, dashboard_url, footer, companies_html='', ai_notice='', flow=False):
+def document(cfg, hours, status, tile_items, warn_html, summaries, sections, stats, dashboard_url, footer, companies_html='', ai_notice='', flow=False, private_html='', totals=None):
     cls = cfg.get("classification", "TLP:AMBER")
     org = cfg.get("organisation", "")
     head = row(table(f"<tr><td style='{FONT};color:#ffffff;font-size:22px;font-weight:bold'>{html.escape(cfg.get('title', 'Cyber-Lagebild'))}</td>"
@@ -229,19 +268,22 @@ def document(cfg, hours, status, tile_items, warn_html, summaries, sections, sta
                "Kurzlagen und Einstufungen fehlen ganz oder teilweise. Die Meldungen selbst sind davon nicht betroffen.",
                "padding:12px 24px;font-size:14px;color:#7c2d12", "#ffedd5") if ai_notice else ""
     body += head + row(f"<b style='color:{color}'>{html.escape(text)}</b>", f"padding:12px 24px;font-size:15px;border-left:6px solid {color}", bg)
-    body += tiles(tile_items) + warn_html + "".join(summaries) + companies_html
+    body += tiles(tile_items) + private_html + warn_html + "".join(summaries) + companies_html
     for title, accent, items in sections:
         if items:
-            body += heading(title, accent, len(items)) + "".join(map(item, items))
+            n = (totals or {}).get(title, 0)
+            body += heading(title, accent, f"Top {len(items)} von {n}" if n > len(items) else len(items)) + "".join(map(item, items))
     body += heading("Kennzahlen", NAVY) + "".join(bars(*s) for s in stats)
     if dashboard_url:
         body += row(f"<a href='{html.escape(dashboard_url)}' style='{FONT};background:{NAVY};color:#ffffff;text-decoration:none;font-size:13px;font-weight:bold;padding:9px 18px;border-radius:4px'>Zum Dashboard</a>",
                     "padding:20px 28px 4px")
     body += row(html.escape(footer), f"padding:18px 24px;font-size:11px;color:{GREY};border-top:1px solid {LINE}")
     paragraphs = cfg.get("disclaimer") or DISCLAIMER + [f"Vertraulich. Weitergabe nur gemäß {cfg.get('classification', 'TLP:AMBER')}."]
+    if private_html:
+        paragraphs = [PRIVATE_NOTE] + paragraphs
     body += row("<b>Rechtlicher Hinweis</b>" + "".join(f"<div style='padding-top:5px'>{html.escape(x)}</div>" for x in paragraphs),
                 f"padding:0 24px 20px;font-size:11px;line-height:1.45;color:{GREY}")
-    if flow:
+    if flow and not private_html:   # das Schaubild sagt "nur oeffentliche Quellen", das gilt fuer die private Fassung nicht
         body += flow_image(cfg.get("repo_url") or REPO_URL)
     return ("<!doctype html><html lang='de'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'></head>"
             f"<body style='margin:0;padding:0;background:{PAPER}'>" + table(

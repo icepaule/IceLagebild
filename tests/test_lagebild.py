@@ -153,5 +153,31 @@ class Tests(unittest.TestCase):
         finally:
             digest.CFG_R = old
 
+    def test_private_fassung_nie_an_gesperrte_domain(self):
+        import digest
+        mail = {"private_to": "ich@example.org, chef@sub.bank.example, x@bank.example", "private_blocked_domains": ["bank.example"]}
+        self.assertEqual(digest.private_recipients(mail), "ich@example.org")
+        self.assertEqual(digest.private_recipients({}), "")
+
+    def test_private_abschnitte_nur_in_privater_fassung(self):
+        args = ({"title": "Lage"}, 24, ("ok", "#000", "#fff"), [("Meldungen", 1, "#000")], "", [], [], [], "", "fuss")
+        data = {"systems": {"CVE-2026-1": {"agents": ["geheimhost"], "packages": ["paket"]}},
+                "phishing": [{"date": "2026-01-01", "verdict": "PHISHING", "urls": ["https://boese.example/x"], "domains": [], "ips": []}]}
+        items = [{"facts": {"cve": "CVE-2026-1"}}]
+        private = mailhtml.document(*args, flow=True, private_html=mailhtml.private_block(data, items, {"CVE-2026-1": "2026-01-01"}))
+        public = mailhtml.document(*args, flow=True)
+        self.assertIn("geheimhost", private)
+        self.assertIn("boese[.]example", private)
+        self.assertNotIn("cid:", private)
+        self.assertNotIn("geheimhost", public)
+        self.assertNotIn("Phishing:", public)
+
+    def test_zusatzbelege_heben_leichtigkeit(self):
+        item = {"cves": ["CVE-2026-1"], "platforms": []}
+        f = bedrohungen.facts(item, {}, set(), set(), {}, {}, {"nuclei": {"CVE-2026-1"}, "poc": set(), "misp": {"CVE-2026-1": ["CERT"]}})
+        self.assertTrue(f["nuclei"])
+        self.assertEqual(f["misp"], ["CERT"])
+        self.assertEqual(bedrohungen.ease_of({"facts": f, "ai": {"ease": 1}}), 3)
+
 if __name__ == "__main__":
     unittest.main()

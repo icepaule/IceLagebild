@@ -26,6 +26,10 @@ Test ohne Versand: `python3 lagebild/digest.py --no-mail`, das Ergebnis liegt in
 | `mail.user`, `password_env`, `from` | Anmeldung und Absender |
 | `mail.to` | Empfänger der Lage-Mail, durch Komma getrennt |
 | `mail.health_to` | Empfänger der Störungsmails (ohne Angabe: `to`) |
+| `mail.private_to`, `private_blocked_domains` | Empfänger der privaten Fassung mit eigenen Daten; an gesperrte Domains geht sie nie |
+| `report.max_items` | Einträge je Rubrik (Vorgabe 10) |
+| `report.private_file` | Datei im Datenordner mit `systems` (CVE → `agents`, `packages`) und `phishing` (Vorgabe `private.json`) |
+| `bedrohungen.evidence` | Datei im Datenordner mit Zusatzbelegen je CVE: `poc`, `nuclei`, `misp` |
 | `llm.provider` | `none`, `ollama` (`url`, `model`) oder `bedrock` (`region`, `model`) |
 | `llm.timeout` | Sekunden je Modellanfrage (Vorgabe 300). Nach zwei Fehlern in Folge geht die Mail ohne KI raus, mit Hinweis ganz oben |
 | `llm.budget` | Sekunden, die das Modell je Lauf insgesamt bekommt (Vorgabe 1500); danach geht die Mail mit dem raus, was fertig ist |

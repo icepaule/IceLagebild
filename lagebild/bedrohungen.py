@@ -119,10 +119,22 @@ def merge(items):
             index[k] = first
     return out
 
-def facts(item, kev, msf, edb, epss, nvd):
+def load_evidence(path):
+    """Zusatzbelege je CVE aus einer Datei: {"poc": [..], "nuclei": [..], "misp": {cve: [wer]}}. Fehlt sie, geht es ohne."""
+    try:
+        with open(path) as f:
+            d = json.load(f)
+        return {"poc": set(d.get("poc") or []), "nuclei": set(d.get("nuclei") or []), "misp": d.get("misp") or {}, "errors": d.get("errors") or [],
+                "ts": d.get("ts", 0)}
+    except (OSError, ValueError, AttributeError):
+        return None
+
+def facts(item, kev, msf, edb, epss, nvd, extra=None):
     cves = item["cves"]
     best = max(cves, key=lambda c: (c in kev, c in msf, epss.get(c, 0)), default="")
-    return {"kev": any(c in kev for c in cves), "kev_new": any(kev.get(c, "") >= (datetime.now() - timedelta(days=7)).date().isoformat() for c in cves),
+    x = extra or {}
+    return {"poc": any(c in x.get("poc", ()) for c in cves), "nuclei": any(c in x.get("nuclei", ()) for c in cves),
+            "misp": sorted({o for c in cves for o in x.get("misp", {}).get(c, [])})[:3], "kev": any(c in kev for c in cves), "kev_new": any(kev.get(c, "") >= (datetime.now() - timedelta(days=7)).date().isoformat() for c in cves),
             "msf": any(c in msf for c in cves), "edb": any(c in edb for c in cves), "epss": max([epss.get(c, 0) for c in cves], default=0),
             "vector": (nvd.get(best) or {}).get("vector", ""), "cvss": (nvd.get(best) or {}).get("score", 0), "cve": best}
 
@@ -132,6 +144,7 @@ def vector_ease(vector):
 def score(item):
     f, a = item["facts"], item.get("ai") or {}
     points = 30 * f["kev"] + 8 * f["kev_new"] + 18 * f["msf"] + 10 * f["edb"] + 20 * f["epss"] + vector_ease(f["vector"]) + f["cvss"]
+    points += 6 * f.get("poc", False) + 10 * f.get("nuclei", False) + 8 * bool(f.get("misp"))
     points += 30 * bool(item.get("priority"))   # Schwerpunktthema, auch ohne CVE
     points += 8 * bool(item["platforms"]) + 4 * a.get("ease", 2) + 7 * a.get("bank", 1) + 4 * a.get("private", 1)
     return round(points)
@@ -141,7 +154,7 @@ def ease_of(item):
     f, ease = item["facts"], (item.get("ai") or {}).get("ease", 2)
     if f["msf"] or (f["kev"] and vector_ease(f["vector"]) >= 18):
         return max(ease, 4)
-    return max(ease, 3) if f["kev"] or f["edb"] else ease
+    return max(ease, 3) if f["kev"] or f["edb"] or f.get("nuclei") or f.get("poc") else ease
 
 def epss_scores(cves, fetch=get):
     out = {}
@@ -216,14 +229,14 @@ def by_product(items):
         out.append(i)
     return out
 
-def rank(items, conf, state_dir, kev, msf, edb, errors):
+def rank(items, conf, state_dir, kev, msf, edb, errors, extra=None):
     cves = sorted({c for i in items for c in i["cves"]})
     try:
         epss = epss_scores(cves)
     except (requests.RequestException, ValueError, KeyError) as e:
         epss = {}; errors.append(f"EPSS: {type(e).__name__}")
     for i in items:
-        i["facts"] = facts(i, kev, msf, edb, epss, {})
+        i["facts"] = facts(i, kev, msf, edb, epss, {}, extra)
     items.sort(key=score, reverse=True)
     pool = items[:conf.get("assess", 45)]
     nvd = nvd_data([i["facts"]["cve"] for i in pool if i["facts"]["cve"]], state_dir)
@@ -231,7 +244,7 @@ def rank(items, conf, state_dir, kev, msf, edb, errors):
     cache = json.load(open(path)) if os.path.exists(path) else {}
     names, out = list(conf["platforms"]), []
     for i in pool:
-        i["facts"] = facts(i, kev, msf, edb, epss, nvd)
+        i["facts"] = facts(i, kev, msf, edb, epss, nvd, extra)
         key = hashlib.sha256(("v2" + ("p" if i.get("priority") else "") + i["title"] + i["text"][:2500]).encode()).hexdigest()[:24]
         i["ai"] = cache.get(key) or assess(i, names, conf.get("profile", ""))
         if i["ai"]:
@@ -261,4 +274,12 @@ def collect(news, conf, state_dir):
     cand = prefilter(items, conf["platforms"], conf.get("generic", ""), conf.get("priority", "")) + \
         [dict(i, platforms=[], cves=[i["text"]]) for i in items if i["source"] == "CISA KEV" and not re.search(conf.get("generic") or "$^", i["text"])]
     merged = merge(cand)
-    return {"items": rank(merged, conf, state_dir, kev, msf, edb, errors), "candidates": len(merged), "errors": errors}
+    extra = None
+    if conf.get("evidence"):
+        extra = load_evidence(os.path.join(state_dir, conf["evidence"]))
+        if not extra or time.time() - extra["ts"] > 48 * 3600:
+            errors.append("Zusatzbelege fehlen oder sind veraltet")
+        else:
+            errors.extend(extra["errors"])
+    return {"items": rank(merged, conf, state_dir, kev, msf, edb, errors, extra), "candidates": len(merged), "errors": errors,
+            "kev": kev}
