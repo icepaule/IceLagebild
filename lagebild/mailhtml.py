@@ -225,7 +225,7 @@ def document(cfg, hours, status, tile_items, warn_html, summaries, sections, sta
                f"<div style='color:#c7d2e3;font-size:13px;padding-top:4px'>{html.escape(org + ' · ' if org else '')}{datetime.now():%d.%m.%Y %H:%M} · letzte {hours} Stunden</div>",
                "padding:20px 24px", NAVY)
     text, color, bg = status
-    body = row(f"<b>Hinweis: Diese Lage-Mail wurde {html.escape(ai_notice)} erstellt.</b> Das lokale Sprachmodell hat nicht rechtzeitig geantwortet; "
+    body = row(f"<b>Hinweis: Diese Lage-Mail wurde {html.escape(ai_notice)} erstellt.</b> Das lokale Sprachmodell war nicht verfügbar oder zu langsam; "
                "Kurzlagen und Einstufungen fehlen ganz oder teilweise. Die Meldungen selbst sind davon nicht betroffen.",
                "padding:12px 24px;font-size:14px;color:#7c2d12", "#ffedd5") if ai_notice else ""
     body += head + row(f"<b style='color:{color}'>{html.escape(text)}</b>", f"padding:12px 24px;font-size:15px;border-left:6px solid {color}", bg)

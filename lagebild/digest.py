@@ -73,6 +73,8 @@ def main():
                                                     for sec, items in sections if sec.get("tile")]
     if warn is not None:
         tiles.append(("Warnungen vor Ort", sum(map(len, warn["local"].values())), "#b91c1c"))
+    # Kurzlagen zuerst: ist das Modell langsam, sollen sie nicht dem Zeitbudget zum Opfer fallen
+    llm_cyber, llm_lage = summarize(sections, "cyber"), summarize(sections, "lage")
     rc, rss_items, rss_html = REPORT.get("rss"), [], ""
     if rc:
         os.makedirs(STATE_DIR, exist_ok=True)
@@ -120,7 +122,6 @@ def main():
             print("Darkweb:", len(dark["victims"]), "Opfer |", len(dark["hits"]), "eigene Treffer |", dark["sources"], dark["errors"], "| Infostealer:", state)
         tiles.append(("Firmen (Lieferkette)", len(comp["rows"]), "#b91c1c"))
         print("Firmen:", len(comp["rows"]), "| mit Domain:", sum(bool(r["domain"]) for r in comp["rows"]))
-    llm_cyber, llm_lage = summarize(sections, "cyber"), summarize(sections, "lage")
     summaries = [mailhtml.summary(t, "Automatisch erzeugt, bitte an den Originalmeldungen prüfen. Die Nummern verweisen auf die Meldungen unten.", x, c)
                  for t, x, c in (("Kurzlage Cyber", llm_cyber, "#1d4ed8"), ("Lage Sicherheitspolitik, Zivilschutz, Klima", llm_lage, "#0f766e")) if x]
     if dark and dark["hits"]:

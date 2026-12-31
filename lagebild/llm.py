@@ -1,11 +1,13 @@
 """Zusammenfassung per Sprachmodell: provider none | ollama | bedrock. Bei Fehlern leer, die Mail geht trotzdem raus."""
 import sys
+import time
 import requests
 from common import CFG
 
 MAX_FAILS = 2   # danach gilt das Modell fuer diesen Lauf als ausgefallen: die Mail darf nicht daran haengen bleiben
 _fails = 0
 _ok = 0
+_start = None   # erster Aufruf dieses Laufs
 
 def notice():
     """Hinweis fuer die Mail, wenn das Modell ausgefallen ist; sonst leer."""
@@ -14,12 +16,16 @@ def notice():
     return ("nur teilweise mit" if _ok else "ohne") + " KI-Auswertung"
 
 def down():
-    return _fails >= MAX_FAILS
+    """Ausgefallen oder zu langsam: auch lauter erfolgreiche, aber traege Antworten duerfen die Mail nicht aufhalten."""
+    budget = (CFG.get("llm") or {}).get("budget", 1500)
+    return _fails >= MAX_FAILS or (_start is not None and time.monotonic() - _start > budget)
 
 def generate(prompt):
-    global _fails, _ok
+    global _fails, _ok, _start
     if down():
         return ""
+    if _start is None:
+        _start = time.monotonic()
     c = CFG.get("llm") or {}
     provider = c.get("provider", "none")
     try:

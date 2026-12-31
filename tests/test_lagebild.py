@@ -117,12 +117,12 @@ class Tests(unittest.TestCase):
             raise llm.requests.Timeout("haengt")
         try:
             llm.CFG["llm"] = {"provider": "ollama", "url": "http://x", "model": "m"}
-            llm.requests.post, llm._fails = hang, 0
+            llm.requests.post, llm._fails, llm._start = hang, 0, None
             self.assertEqual([llm.generate("a") for _ in range(5)], [""] * 5)
             self.assertEqual(calls, [300, 300])
             self.assertTrue(llm.down())
         finally:
-            llm.requests.post, llm.CFG["llm"], llm._fails = real_post, real_cfg, 0
+            llm.requests.post, llm.CFG["llm"], llm._fails, llm._start = real_post, real_cfg, 0, None
 
     def test_hinweis_oben_und_datenflussbild(self):
         args = ({"title": "Lage"}, 24, ("ok", "#000", "#fff"), [("Meldungen", 1, "#000")], "", [], [], [], "", "fuss")
@@ -134,6 +134,15 @@ class Tests(unittest.TestCase):
         self.assertGreater(full.index("cid:" + mailhtml.FLOW_CID), full.index("Rechtlicher Hinweis"))
         self.assertIn("href='https://github.com/icepaule/IceLagebild'", full)
         self.assertTrue(os.path.exists(mailhtml.FLOW_PNG))
+
+    def test_llm_zeitbudget(self):
+        llm = bedrohungen.llm
+        try:
+            llm._fails, llm._ok, llm._start = 0, 3, llm.time.monotonic() - 1600
+            self.assertEqual(llm.generate("a"), "")
+            self.assertEqual(llm.notice(), "nur teilweise mit KI-Auswertung")
+        finally:
+            llm._ok, llm._start = 0, None
 
 if __name__ == "__main__":
     unittest.main()
