@@ -30,7 +30,7 @@ Test ohne Versand: `python3 lagebild/digest.py --no-mail`, das Ergebnis liegt in
 | `llm.timeout` | Sekunden je Modellanfrage (Vorgabe 300). Nach zwei Fehlern in Folge geht die Mail ohne KI raus, mit Hinweis ganz oben |
 | `llm.budget` | Sekunden, die das Modell je Lauf insgesamt bekommt (Vorgabe 1500); danach geht die Mail mit dem raus, was fertig ist |
 | `report.repo_url` | Ziel des Datenfluss-Bildes am Ende der Mail (erscheint nur bei `llm.provider: ollama`; Quelle `lagebild/assets/datenfluss.mmd`) |
-| `report.title`, `classification`, `organisation`, `hours`, `footer` | Kopf, TLP-Stufe, Zeitraum, Fußzeile |
+| `report.title`, `classification`, `organisation`, `hours`, `footer` | Kopf, TLP-Stufe, Zeitraum, Fußzeile. `{yymmdd}` im Titel wird zum Versanddatum, der Betreff ist dann genau dieser Titel |
 | `warnungen.orte` | Name → 12-stelliger Regionalschlüssel des Landkreises; ganzer Block weg = keine Warnungen |
 | `max_silence_hours` | ab wann ohne neue Meldung eine Störungsmail kommt (Vorgabe 3) |
 

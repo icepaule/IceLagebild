@@ -1,12 +1,17 @@
 #!/usr/bin/env python3
 """Taegliche Lage-Mail aus dem Suchindex. --no-mail = nur <state_dir>/last_digest.html schreiben."""
 import json, sys, time
+from datetime import datetime
 from email.message import EmailMessage
 from common import *
 import bedrohungen, darkweb, firmen, ha, llm, mailer, mailhtml, rss, warnungen
 
 REPORT = load_yaml("report.yaml")
 CFG_R = CFG.get("report") or {}
+
+def title(now=None):
+    """Titel aus der Konfiguration; {yymmdd} wird durch das Versanddatum ersetzt."""
+    return CFG_R.get("title", "Cyber-Lagebild").replace("{yymmdd}", (now or datetime.now()).strftime("%y%m%d"))
 HOURS = CFG_R.get("hours", 24)
 
 def search(s, q, size=0, aggs=None):
@@ -130,7 +135,9 @@ def main():
     b = lambda k: agg[k]["buckets"]
     public = CFG.get("dashboard", {}).get("public_url") or DASH
     dash = f"{public}/app/dashboards#/view/{INDEX}" if public else ""
-    body = mailhtml.document(CFG_R, HOURS, status, tiles, mailhtml.warnings(warn) if warn is not None else "", summaries,
+    dated = "{yymmdd}" in CFG_R.get("title", "")
+    heading = title()
+    body = mailhtml.document(dict(CFG_R, title=heading), HOURS, status, tiles, mailhtml.warnings(warn) if warn is not None else "", summaries,
                              [(sec["title"], sec.get("color", "#1d4ed8"), items) for sec, items in sections],
                              [("Themen", b("topic"), "#1d4ed8"), ("Stichwörter", b("kw"), "#0f766e"), ("Schwachstellen (CVE)", b("cve"), "#b91c1c")], dash,
                              CFG_R.get("footer", "") + f" Automatisch aus {agg['ch']['value']} öffentlichen Kanälen erstellt. Inhalte sind ungeprüft, "
@@ -154,7 +161,7 @@ def main():
     msg = EmailMessage()
     msg["From"], msg["To"] = m["from"], m["to"]
     msg["Subject"] = (("[WARNUNG] " if warn and warnungen.urgent(warn) else "") + ("[TREFFER] " if own else "")
-                      + f"{CFG_R.get('title', 'Cyber-Lagebild')}: {total} Meldungen")
+                      + (heading if dated else f"{heading}: {total} Meldungen"))
     msg.set_content((f"HINWEIS: Diese Lage-Mail wurde {llm.notice()} erstellt.\n\n" if llm.notice() else "") + f"{status[0]}\n\n{defang(llm_cyber)}\n\nVollständiger Bericht im HTML-Teil.\n{dash}")
     msg.add_alternative(body, subtype="html")
     if mailhtml.FLOW_CID in body:   # Datenfluss-Bild gehoert zum HTML-Teil (cid), nicht als Anhang

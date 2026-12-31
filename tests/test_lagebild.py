@@ -144,5 +144,14 @@ class Tests(unittest.TestCase):
         finally:
             llm._ok, llm._start = 0, None
 
+    def test_titel_mit_datum(self):
+        import datetime, digest
+        old = digest.CFG_R
+        try:
+            digest.CFG_R = {"title": "OSINT-Lagebild {yymmdd}"}
+            self.assertEqual(digest.title(datetime.datetime(2027, 1, 5)), "OSINT-Lagebild 270105")
+        finally:
+            digest.CFG_R = old
+
 if __name__ == "__main__":
     unittest.main()
