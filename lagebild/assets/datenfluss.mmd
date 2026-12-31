@@ -1,0 +1,17 @@
+%%{init: {"themeVariables": {"fontSize": "24px"}, "flowchart": {"rankSpacing": 30, "nodeSpacing": 20, "padding": 8, "subGraphTitleMargin": {"top": 6, "bottom": 18}, "wrappingWidth": 320}}}%%
+flowchart LR
+    Q["<b>Nur öffentliche Quellen</b><br/>Telegram · RSS<br/>Warnportale<br/>CVE-Listen"]
+    subgraph LAN["Eigenes LAN – datenschutzkonform"]
+        direction LR
+        S["Sammeln<br/>und Index"] --> K["<b>Lokale KI</b><br/>kein Training"] --> M["Lage-Mail<br/>und Dashboard"]
+    end
+    X["Externe<br/>KI / Cloud"]
+    Q --> S
+    K -. "keine Daten" .-x X
+    classDef quelle fill:#e0f2fe,stroke:#0369a1,color:#0b2545
+    classDef lokal fill:#ffffff,stroke:#15803d,color:#0b2545
+    classDef extern fill:#fee2e2,stroke:#b91c1c,color:#7f1d1d,stroke-dasharray:4
+    class Q quelle
+    class S,K,M lokal
+    class X extern
+    style LAN fill:#f0fdf4,stroke:#15803d,color:#14532d

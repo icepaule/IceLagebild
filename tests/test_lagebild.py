@@ -109,5 +109,31 @@ class Tests(unittest.TestCase):
         self.assertNotIn("<script>", out)
         self.assertIn("hxxp://x", out)
 
+    def test_llm_gibt_nach_zwei_fehlern_auf(self):
+        llm, calls = bedrohungen.llm, []
+        real_post, real_cfg = llm.requests.post, llm.CFG.get("llm")
+        def hang(*a, **k):
+            calls.append(k["timeout"])
+            raise llm.requests.Timeout("haengt")
+        try:
+            llm.CFG["llm"] = {"provider": "ollama", "url": "http://x", "model": "m"}
+            llm.requests.post, llm._fails = hang, 0
+            self.assertEqual([llm.generate("a") for _ in range(5)], [""] * 5)
+            self.assertEqual(calls, [300, 300])
+            self.assertTrue(llm.down())
+        finally:
+            llm.requests.post, llm.CFG["llm"], llm._fails = real_post, real_cfg, 0
+
+    def test_hinweis_oben_und_datenflussbild(self):
+        args = ({"title": "Lage"}, 24, ("ok", "#000", "#fff"), [("Meldungen", 1, "#000")], "", [], [], [], "", "fuss")
+        plain = mailhtml.document(*args)
+        self.assertNotIn("cid:", plain)
+        self.assertNotIn("KI-Auswertung erstellt", plain)
+        full = mailhtml.document(*args, ai_notice="ohne KI-Auswertung", flow=True)
+        self.assertLess(full.index("ohne KI-Auswertung erstellt"), full.index(">Lage<"))
+        self.assertGreater(full.index("cid:" + mailhtml.FLOW_CID), full.index("Rechtlicher Hinweis"))
+        self.assertIn("href='https://github.com/icepaule/IceLagebild'", full)
+        self.assertTrue(os.path.exists(mailhtml.FLOW_PNG))
+
 if __name__ == "__main__":
     unittest.main()

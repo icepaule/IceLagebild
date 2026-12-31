@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Taegliche Lage-Mail aus dem Suchindex. --no-mail = nur <state_dir>/last_digest.html schreiben."""
-import sys
+import json, sys, time
 from email.message import EmailMessage
 from common import *
 import bedrohungen, darkweb, firmen, ha, llm, mailer, mailhtml, rss, warnungen
@@ -134,7 +134,8 @@ def main():
                              [("Themen", b("topic"), "#1d4ed8"), ("Stichwörter", b("kw"), "#0f766e"), ("Schwachstellen (CVE)", b("cve"), "#b91c1c")], dash,
                              CFG_R.get("footer", "") + f" Automatisch aus {agg['ch']['value']} öffentlichen Kanälen erstellt. Inhalte sind ungeprüft, "
                              "Angaben von Tätergruppen sind Behauptungen. Adressen im Text sind entschärft (hxxp); Links nicht unbedacht öffnen.",
-                             threat_html + dark_html + (mailhtml.companies(comp) if comp else "") + rss_html)
+                             threat_html + dark_html + (mailhtml.companies(comp) if comp else "") + rss_html,
+                             ai_notice=llm.notice(), flow=(CFG.get("llm") or {}).get("provider") == "ollama")
     target = (CFG.get("homeassistant") or {}).get("dir")
     if target:
         try:
@@ -153,11 +154,16 @@ def main():
     msg["From"], msg["To"] = m["from"], m["to"]
     msg["Subject"] = (("[WARNUNG] " if warn and warnungen.urgent(warn) else "") + ("[TREFFER] " if own else "")
                       + f"{CFG_R.get('title', 'Cyber-Lagebild')}: {total} Meldungen")
-    msg.set_content(f"{status[0]}\n\n{defang(llm_cyber)}\n\nVollständiger Bericht im HTML-Teil.\n{dash}")
+    msg.set_content((f"HINWEIS: Diese Lage-Mail wurde {llm.notice()} erstellt.\n\n" if llm.notice() else "") + f"{status[0]}\n\n{defang(llm_cyber)}\n\nVollständiger Bericht im HTML-Teil.\n{dash}")
     msg.add_alternative(body, subtype="html")
+    if mailhtml.FLOW_CID in body:   # Datenfluss-Bild gehoert zum HTML-Teil (cid), nicht als Anhang
+        with open(mailhtml.FLOW_PNG, "rb") as f:
+            msg.get_payload()[-1].add_related(f.read(), "image", "png", cid=f"<{mailhtml.FLOW_CID}>")
     if comp and comp["rows"]:
         msg.add_attachment(firmen.to_csv(comp).encode(), maintype="text", subtype="csv", filename="lieferkette.csv")
     mailer.send(msg)
+    with open(STATE_DIR + "/last_sent.json", "w") as f:   # fuer die Ueberwachung: wann zuletzt versendet, war das Modell da
+        json.dump({"ts": time.time(), "ki_ok": not llm.down()}, f)
     print("Mail gesendet an", m["to"])
 
 if __name__ == "__main__":

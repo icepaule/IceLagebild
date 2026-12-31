@@ -1,6 +1,6 @@
 """HTML der Lage-Mail. Nur Tabellen und Inline-Stile, damit Outlook und Mobilprogramme es gleich darstellen.
 Alle Fremdinhalte werden maskiert (escape) und Adressen entschaerft (defang)."""
-import html, re
+import html, os, re
 from datetime import datetime
 from common import defang
 
@@ -204,7 +204,20 @@ DISCLAIMER = [
     "soweit gesetzlich zulässig. Für verlinkte Inhalte ist deren Anbieter verantwortlich; das Öffnen erfolgt auf eigenes Risiko.",
 ]
 
-def document(cfg, hours, status, tile_items, warn_html, summaries, sections, stats, dashboard_url, footer, companies_html=''):
+# Schaubild zum Datenfluss (Quelle: assets/datenfluss.mmd). Nur zeigen, wenn das Modell wirklich lokal laeuft.
+FLOW_PNG = os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets", "datenfluss.png")
+FLOW_CID = "datenfluss@lagebild"
+REPO_URL = "https://github.com/icepaule/IceLagebild"
+
+def flow_image(url):
+    link = html.escape(url)
+    return row(f"<a href='{link}'><img src='cid:{FLOW_CID}' width='672' alt='Datenfluss: nur öffentliche Quellen, lokale KI, keine Daten an externe KI' "
+               f"style='display:block;width:100%;max-width:672px;height:auto;border:0'></a>"
+               f"<div style='padding-top:6px'><b>Nur öffentliche Quellen. Keine Daten an externe KI-Dienste:</b> Die Auswertung läuft lokal und ist damit "
+               f"datenschutzkonform. Nach außen gehen nur Abfragen zu CVE-Nummern und Domains. <a href='{link}'>Quellcode auf GitHub</a></div>",
+               f"padding:0 24px 20px;font-size:11px;line-height:1.45;color:{GREY}")
+
+def document(cfg, hours, status, tile_items, warn_html, summaries, sections, stats, dashboard_url, footer, companies_html='', ai_notice='', flow=False):
     cls = cfg.get("classification", "TLP:AMBER")
     org = cfg.get("organisation", "")
     head = row(table(f"<tr><td style='{FONT};color:#ffffff;font-size:22px;font-weight:bold'>{html.escape(cfg.get('title', 'Cyber-Lagebild'))}</td>"
@@ -212,7 +225,10 @@ def document(cfg, hours, status, tile_items, warn_html, summaries, sections, sta
                f"<div style='color:#c7d2e3;font-size:13px;padding-top:4px'>{html.escape(org + ' · ' if org else '')}{datetime.now():%d.%m.%Y %H:%M} · letzte {hours} Stunden</div>",
                "padding:20px 24px", NAVY)
     text, color, bg = status
-    body = head + row(f"<b style='color:{color}'>{html.escape(text)}</b>", f"padding:12px 24px;font-size:15px;border-left:6px solid {color}", bg)
+    body = row(f"<b>Hinweis: Diese Lage-Mail wurde {html.escape(ai_notice)} erstellt.</b> Das lokale Sprachmodell hat nicht rechtzeitig geantwortet; "
+               "Kurzlagen und Einstufungen fehlen ganz oder teilweise. Die Meldungen selbst sind davon nicht betroffen.",
+               "padding:12px 24px;font-size:14px;color:#7c2d12", "#ffedd5") if ai_notice else ""
+    body += head + row(f"<b style='color:{color}'>{html.escape(text)}</b>", f"padding:12px 24px;font-size:15px;border-left:6px solid {color}", bg)
     body += tiles(tile_items) + warn_html + "".join(summaries) + companies_html
     for title, accent, items in sections:
         if items:
@@ -225,6 +241,8 @@ def document(cfg, hours, status, tile_items, warn_html, summaries, sections, sta
     paragraphs = cfg.get("disclaimer") or DISCLAIMER + [f"Vertraulich. Weitergabe nur gemäß {cfg.get('classification', 'TLP:AMBER')}."]
     body += row("<b>Rechtlicher Hinweis</b>" + "".join(f"<div style='padding-top:5px'>{html.escape(x)}</div>" for x in paragraphs),
                 f"padding:0 24px 20px;font-size:11px;line-height:1.45;color:{GREY}")
+    if flow:
+        body += flow_image(cfg.get("repo_url") or REPO_URL)
     return ("<!doctype html><html lang='de'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'></head>"
             f"<body style='margin:0;padding:0;background:{PAPER}'>" + table(
                 f"<tr><td align='center' style='padding:16px 8px'><table role='presentation' width='720' cellpadding='0' cellspacing='0' border='0' bgcolor='#ffffff' "
