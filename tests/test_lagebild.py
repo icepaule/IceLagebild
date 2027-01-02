@@ -4,6 +4,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 os.environ.setdefault("LAGEBILD_CONFIG", ROOT + "/config/demo")
 sys.path.insert(0, ROOT + "/lagebild")
 import apply_config, bedrohungen, common, darkweb, ha, firmen, mailhtml, rss
+import warnungen
 
 def msg(text, **k):
     return {"text": text, "topic": "Datenleck/Breach", "source_type": "feed", "noise": False, "channel": "c", "date": "2026-01-01T00:00:00", "link": "https://t.me/x/1", **k}
@@ -168,7 +169,9 @@ class Tests(unittest.TestCase):
         public = mailhtml.document(*args, flow=True)
         self.assertIn("geheimhost", private)
         self.assertIn("boese[.]example", private)
-        self.assertNotIn("cid:", private)
+        self.assertIn("cid:datenfluss-privat@lagebild", private)
+        self.assertNotIn("cid:datenfluss@lagebild", private)
+        self.assertNotIn("datenfluss-privat", public)
         self.assertNotIn("geheimhost", public)
         self.assertNotIn("Phishing:", public)
 
@@ -178,6 +181,16 @@ class Tests(unittest.TestCase):
         self.assertTrue(f["nuclei"])
         self.assertEqual(f["misp"], ["CERT"])
         self.assertEqual(bedrohungen.ease_of({"facts": f, "ai": {"ease": 1}}), 3)
+
+    def test_nur_oertliche_warnungen(self):
+        data = {"dashboard/1": [{"id": "a", "severity": "Minor", "i18nTitle": {"de": "Hier"}}],
+                "dashboard/2": [{"id": "a", "severity": "Minor", "i18nTitle": {"de": "Hier"}}],
+                "mowas/mapData": [{"id": "b", "severity": "Extreme", "i18nTitle": {"de": "Weit weg"}}]}
+        w = warnungen.collect({"A": "1", "B": "2"}, lambda p: data.get(p, []) if not p.startswith("warnings/") else {}, national_too=False)
+        self.assertEqual([len(v) for v in w["local"].values()], [1])
+        page = mailhtml.warnings(w)
+        self.assertNotIn("Weit weg", page)
+        self.assertNotIn("Bundesweit:", page)
 
 if __name__ == "__main__":
     unittest.main()

@@ -63,7 +63,10 @@ def settings_from(cfg):
     r, m = cfg.get("report") or {}, cfg["mail"]
     return {"empfaenger": [x.strip() for x in m["to"].split(",")], "titel": r.get("title", ""), "tlp": r.get("classification", "TLP:AMBER"),
             "organisation": r.get("organisation", ""), "stunden": r.get("hours", 24), "modell": (cfg.get("llm") or {}).get("model", ""),
-            "warnorte": (cfg.get("warnungen") or {}).get("orte", {})}
+            "warnorte": (cfg.get("warnungen") or {}).get("orte", {}),
+            "privat_empfaenger": [x.strip() for x in m.get("private_to", "").split(",") if x.strip()],
+            "privat_warnorte": ((cfg.get("warnungen") or {}).get("private") or {}).get("orte", {}),
+            "privat_bundesweite_warnungen": ((cfg.get("warnungen") or {}).get("private") or {}).get("national", True)}
 
 def check_settings(new, old):
     need(isinstance(new, dict) and set(new) <= set(old), "unbekannter Schlüssel")
@@ -72,6 +75,10 @@ def check_settings(new, old):
     need(isinstance(new.get("stunden"), int) and 1 <= new["stunden"] <= 168, "stunden: 1-168")
     need(re.match(r"^[\w.:\-/]{1,80}$", str(new.get("modell", ""))), "modell ungültig")
     need(all(re.match(r"^\d{12}$", str(v)) for v in (new.get("warnorte") or {}).values()), "warnorte: 12-stelliger Schlüssel")
+    private = new.get("privat_empfaenger") or []
+    need(isinstance(private, list) and len(private) <= 10 and all(isinstance(x, str) and MAIL.match(x) for x in private), "privat_empfaenger: höchstens 10 gültige Adressen")
+    need(all(re.match(r"^\d{12}$", str(v)) for v in (new.get("privat_warnorte") or {}).values()), "privat_warnorte: 12-stelliger Schlüssel")
+    need(isinstance(new.get("privat_bundesweite_warnungen", True), bool), "privat_bundesweite_warnungen: true oder false")
     need(all(len(str(new.get(k, ""))) <= 100 for k in ("titel", "organisation")), "titel/organisation zu lang")
 
 CHECKS = {"keywords.yaml": check_keywords, "channels.yaml": check_channels, "report.yaml": check_report, "einstellungen.yaml": check_settings}
@@ -97,16 +104,22 @@ def save(name, text, new):
     path = os.path.join(CONF, "config.json"); backup(path)
     with open(path) as f:
         cfg = json.load(f)
-    before = cfg["mail"]["to"]
+    recipients = lambda: f'{cfg["mail"]["to"]} | privat: {cfg["mail"].get("private_to", "")}'
+    before = recipients()
     cfg["mail"]["to"] = ", ".join(new["empfaenger"])
     cfg.setdefault("report", {}).update(title=new["titel"], classification=new["tlp"], organisation=new["organisation"], hours=new["stunden"])
     cfg.setdefault("llm", {})["model"] = new["modell"]
     if new.get("warnorte") is not None:
         cfg.setdefault("warnungen", {})["orte"] = new["warnorte"]
+    if "privat_empfaenger" in new:   # gesperrte Domains prueft der Versand, hier nicht aenderbar
+        cfg["mail"]["private_to"] = ", ".join(new["privat_empfaenger"] or [])
+    for key, field in (("privat_warnorte", "orte"), ("privat_bundesweite_warnungen", "national")):
+        if new.get(key) is not None:
+            cfg.setdefault("warnungen", {}).setdefault("private", {})[field] = new[key]
     with open(path, "w") as f:
         json.dump(cfg, f, indent=1, ensure_ascii=False)
-    if before != cfg["mail"]["to"]:
-        notify(before, cfg["mail"]["to"])
+    if before != recipients():
+        notify(before, recipients())
 
 def notify(before, after):
     import mailer

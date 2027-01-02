@@ -27,6 +27,8 @@ Test ohne Versand: `python3 lagebild/digest.py --no-mail`, das Ergebnis liegt in
 | `mail.to` | Empfänger der Lage-Mail, durch Komma getrennt |
 | `mail.health_to` | Empfänger der Störungsmails (ohne Angabe: `to`) |
 | `mail.private_to`, `private_blocked_domains` | Empfänger der privaten Fassung mit eigenen Daten; an gesperrte Domains geht sie nie |
+| `warnungen.private` | nur private Fassung: `orte` (zusätzlich), `national: false` lässt den bundesweiten Block weg |
+| `report.private_config_url` | Knopf „Konfiguration“ neben „Zum Dashboard“, nur in der privaten Fassung |
 | `report.max_items` | Einträge je Rubrik (Vorgabe 10) |
 | `report.private_file` | Datei im Datenordner mit `systems` (CVE → `agents`, `packages`) und `phishing` (Vorgabe `private.json`) |
 | `bedrohungen.evidence` | Datei im Datenordner mit Zusatzbelegen je CVE: `poc`, `nuclei`, `misp` |

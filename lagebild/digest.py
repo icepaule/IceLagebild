@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Taegliche Lage-Mail aus dem Suchindex. --no-mail = nur <state_dir>/last_digest.html schreiben."""
-import json, sys, time
+import json, re, sys, time
 from datetime import datetime
 from email.message import EmailMessage
 from common import *
@@ -63,9 +63,10 @@ def message(sender, to, subject, text, body, csv_data):
     msg["From"], msg["To"], msg["Subject"] = sender, to, subject
     msg.set_content(text)
     msg.add_alternative(body, subtype="html")
-    if mailhtml.FLOW_CID in body:   # Datenfluss-Bild gehoert zum HTML-Teil (cid), nicht als Anhang
-        with open(mailhtml.FLOW_PNG, "rb") as f:
-            msg.get_payload()[-1].add_related(f.read(), "image", "png", cid=f"<{mailhtml.FLOW_CID}>")
+    for cid, png in ((mailhtml.FLOW_CID, mailhtml.FLOW_PNG), (mailhtml.FLOW_PRIVATE_CID, mailhtml.FLOW_PRIVATE_PNG)):
+        if f"cid:{cid}" in body:   # Datenfluss-Bild gehoert zum HTML-Teil (cid), nicht als Anhang
+            with open(png, "rb") as f:
+                msg.get_payload()[-1].add_related(f.read(), "image", "png", cid=f"<{cid}>")
     if csv_data:
         msg.add_attachment(csv_data, maintype="text", subtype="csv", filename="lieferkette.csv")
     return msg
@@ -178,7 +179,7 @@ def main():
     dash = f"{public}/app/dashboards#/view/{INDEX}" if public else ""
     dated = "{yymmdd}" in CFG_R.get("title", "")
     heading = title()
-    render = lambda **more: mailhtml.document(dict(CFG_R, title=heading), HOURS, status, tiles, mailhtml.warnings(warn) if warn is not None else "", summaries,
+    render = lambda w=warn, t=tiles, **more: mailhtml.document(dict(CFG_R, title=heading), HOURS, status, t, mailhtml.warnings(w) if w is not None else "", summaries,
                              [(sec["title"], sec.get("color", "#1d4ed8"), items) for sec, items in sections],
                              [("Themen", b("topic"), "#1d4ed8"), ("Stichwörter", b("kw"), "#0f766e"), ("Schwachstellen (CVE)", b("cve"), "#b91c1c")], dash,
                              CFG_R.get("footer", "") + f" Automatisch aus {agg['ch']['value']} öffentlichen Kanälen erstellt. Inhalte sind ungeprüft, "
@@ -187,10 +188,17 @@ def main():
                              ai_notice=llm.notice(), flow=(CFG.get("llm") or {}).get("provider") == "ollama", totals=totals, **more)
     body = render()
     private = private_recipients(CFG["mail"])
-    private_body = ""
+    private_body, private_warn = "", warn
     if private:
         data = read_private(os.path.join(STATE_DIR, CFG_R.get("private_file", "private.json")))
-        private_body = render(private_html=mailhtml.private_block(data, top["items"] if top else [], (top or {}).get("kev", {}), MAX_ITEMS))
+        private_tiles = tiles
+        own_area = wc.get("private")   # private Fassung: eigene Orte, auf Wunsch ohne den bundesweiten Block
+        if warn is not None and own_area:
+            private_warn = warnungen.collect(dict(wc.get("orte") or {}, **own_area.get("orte") or {}), fetch, own_area.get("national", True))
+            count = sum(map(len, private_warn["local"].values()))
+            private_tiles = [(label, count if label == "Warnungen vor Ort" else v, c) for label, v, c in tiles]
+        private_body = render(private_warn, private_tiles, config_url=CFG_R.get("private_config_url", ""),
+                              private_html=mailhtml.private_block(data, top["items"] if top else [], (top or {}).get("kev", {}), MAX_ITEMS))
     target = (CFG.get("homeassistant") or {}).get("dir")
     if target:
         try:
@@ -216,7 +224,10 @@ def main():
         mailer.send(message(m["from"], m["to"], subject, text, body, csv_data))
         print("Mail gesendet an", m["to"])
     if private:
-        mailer.send(message(m["from"], private, subject + " (privat)", text, private_body, csv_data))
+        private_subject = re.sub(r"^\[WARNUNG\] ", "", subject)
+        if private_warn and warnungen.urgent(private_warn):
+            private_subject = "[WARNUNG] " + private_subject
+        mailer.send(message(m["from"], private, private_subject + " (privat)", text, private_body, csv_data))
         print("Private Fassung gesendet an", private)
     with open(STATE_DIR + "/last_sent.json", "w") as f:   # fuer die Ueberwachung: wann zuletzt versendet, war das Modell da
         json.dump({"ts": time.time(), "ki_ok": not llm.down()}, f)

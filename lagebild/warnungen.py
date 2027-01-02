@@ -44,8 +44,9 @@ def recent(e, hours=48):
     except (ValueError, TypeError):
         return True   # ohne Zeitangabe lieber zeigen
 
-def collect(ars=None, fetch=get):
-    """Rueckgabe: {'local': {Name: [..]}, 'national': [..], 'other': Anzahl, 'errors': [..]}; wirft nie."""
+def collect(ars=None, fetch=get, national_too=True):
+    """Rueckgabe: {'local': {Name: [..]}, 'national': [..], 'other': Anzahl, 'errors': [..]}; wirft nie.
+    national_too=False: nur was die Orte betrifft (auch landes-/bundesweite Warnungen stehen dort), zu einer Liste zusammengefasst; national ist None."""
     out, seen = {"local": {}, "national": [], "other": 0, "errors": []}, set()
     order = lambda e: (RANK.get(e["severity"], 0), e["start"])
     for name, key in (ars or {}).items():
@@ -56,6 +57,12 @@ def collect(ars=None, fetch=get):
             continue
         seen.update(e["id"] for e in items)
         out["local"][name] = [details(e, fetch) for e in sorted(items, key=order, reverse=True)]
+    if not national_too:
+        merged = {e["id"]: e for items in out["local"].values() for e in items}
+        if out["local"]:
+            out["local"] = {" / ".join(out["local"]): sorted(merged.values(), key=order, reverse=True)}
+        out["national"] = None
+        return out
     national = []
     for source in CIVIL + NATURE:
         try:

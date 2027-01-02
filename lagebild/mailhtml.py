@@ -61,8 +61,9 @@ def warnings(w):
     for name, items in w["local"].items():
         rows += row(f"<b>{html.escape(name)}:</b> {'' if items else 'keine aktive Warnung'}", "font-size:13px;padding:6px 0 2px")
         rows += "".join(map(li, items))
-    rows += row(f"<b>Bundesweit:</b> {'' if w['national'] else 'nichts Wesentliches'}", "font-size:13px;padding:10px 0 2px")
-    rows += "".join(map(li, w["national"]))
+    if w["national"] is not None:
+        rows += row(f"<b>Bundesweit:</b> {'' if w['national'] else 'nichts Wesentliches'}", "font-size:13px;padding:10px 0 2px")
+        rows += "".join(map(li, w["national"]))
     if w["other"]:
         rows += row(f"{w['other']} weitere Meldungen (geringere Stufe oder älter) nicht aufgeführt.", f"color:{GREY};font-size:11px;padding-top:6px")
     return heading("Amtliche Warnungen (warnung.bund.de, Stand Versand)", "#b91c1c") + row(table(rows), "padding:4px 28px 0")
@@ -246,17 +247,25 @@ DISCLAIMER = [
 # Schaubild zum Datenfluss (Quelle: assets/datenfluss.mmd). Nur zeigen, wenn das Modell wirklich lokal laeuft.
 FLOW_PNG = os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets", "datenfluss.png")
 FLOW_CID = "datenfluss@lagebild"
+FLOW_PRIVATE_PNG = os.path.join(os.path.dirname(FLOW_PNG), "datenfluss-privat.png")
+FLOW_PRIVATE_CID = "datenfluss-privat@lagebild"
 REPO_URL = "https://github.com/icepaule/IceLagebild"
 
-def flow_image(url):
+def flow_image(url, private=False):
     link = html.escape(url)
+    if private:
+        return row(f"<a href='{link}'><img src='cid:{FLOW_PRIVATE_CID}' width='672' alt='Datenfluss der privaten Fassung: öffentliche Quellen über die lokale KI, "
+                   f"eigene Daten ohne KI direkt in die Mail' style='display:block;width:100%;max-width:672px;height:auto;border:0'></a>"
+                   f"<div style='padding-top:6px'><b>Private Fassung:</b> Öffentliche Quellen wertet die lokale KI aus. Eigene Systemdaten und Phishing-Indikatoren "
+                   f"gehen regelbasiert ohne KI in diese Mail. Die zugrunde liegenden Phishing-Berichte wurden vorab mit einem externen Cloud-KI-Dienst erstellt. "
+                   f"<a href='{link}'>Quellcode auf GitHub</a></div>", f"padding:0 24px 20px;font-size:11px;line-height:1.45;color:{GREY}")
     return row(f"<a href='{link}'><img src='cid:{FLOW_CID}' width='672' alt='Datenfluss: nur öffentliche Quellen, lokale KI, keine Daten an externe KI' "
                f"style='display:block;width:100%;max-width:672px;height:auto;border:0'></a>"
                f"<div style='padding-top:6px'><b>Nur öffentliche Quellen. Keine Daten an externe KI-Dienste:</b> Die Auswertung läuft lokal und ist damit "
                f"datenschutzkonform. Nach außen gehen nur Abfragen zu CVE-Nummern und Domains. <a href='{link}'>Quellcode auf GitHub</a></div>",
                f"padding:0 24px 20px;font-size:11px;line-height:1.45;color:{GREY}")
 
-def document(cfg, hours, status, tile_items, warn_html, summaries, sections, stats, dashboard_url, footer, companies_html='', ai_notice='', flow=False, private_html='', totals=None):
+def document(cfg, hours, status, tile_items, warn_html, summaries, sections, stats, dashboard_url, footer, companies_html='', ai_notice='', flow=False, private_html='', totals=None, config_url=''):
     cls = cfg.get("classification", "TLP:AMBER")
     org = cfg.get("organisation", "")
     head = row(table(f"<tr><td style='{FONT};color:#ffffff;font-size:22px;font-weight:bold'>{html.escape(cfg.get('title', 'Cyber-Lagebild'))}</td>"
@@ -274,17 +283,19 @@ def document(cfg, hours, status, tile_items, warn_html, summaries, sections, sta
             n = (totals or {}).get(title, 0)
             body += heading(title, accent, f"Top {len(items)} von {n}" if n > len(items) else len(items)) + "".join(map(item, items))
     body += heading("Kennzahlen", NAVY) + "".join(bars(*s) for s in stats)
-    if dashboard_url:
-        body += row(f"<a href='{html.escape(dashboard_url)}' style='{FONT};background:{NAVY};color:#ffffff;text-decoration:none;font-size:13px;font-weight:bold;padding:9px 18px;border-radius:4px'>Zum Dashboard</a>",
-                    "padding:20px 28px 4px")
+    buttons = "&nbsp;&nbsp;".join(
+        f"<a href='{html.escape(url)}' style='{FONT};background:{NAVY};color:#ffffff;text-decoration:none;font-size:13px;font-weight:bold;padding:9px 18px;border-radius:4px'>{label}</a>"
+        for label, url in (("Zum Dashboard", dashboard_url), ("Konfiguration", config_url)) if url)
+    if buttons:
+        body += row(buttons, "padding:20px 28px 4px")
     body += row(html.escape(footer), f"padding:18px 24px;font-size:11px;color:{GREY};border-top:1px solid {LINE}")
     paragraphs = cfg.get("disclaimer") or DISCLAIMER + [f"Vertraulich. Weitergabe nur gemäß {cfg.get('classification', 'TLP:AMBER')}."]
     if private_html:
         paragraphs = [PRIVATE_NOTE] + paragraphs
     body += row("<b>Rechtlicher Hinweis</b>" + "".join(f"<div style='padding-top:5px'>{html.escape(x)}</div>" for x in paragraphs),
-                f"padding:0 24px 20px;font-size:11px;line-height:1.45;color:{GREY}")
-    if flow and not private_html:   # das Schaubild sagt "nur oeffentliche Quellen", das gilt fuer die private Fassung nicht
-        body += flow_image(cfg.get("repo_url") or REPO_URL)
+                f"padding:0 24px 20px;font-size:8pt;line-height:1.35;color:{GREY}")
+    if flow:   # die private Fassung hat ein eigenes Bild: "nur oeffentliche Quellen" gilt dort nicht
+        body += flow_image(cfg.get("repo_url") or REPO_URL, bool(private_html))
     return ("<!doctype html><html lang='de'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'></head>"
             f"<body style='margin:0;padding:0;background:{PAPER}'>" + table(
                 f"<tr><td align='center' style='padding:16px 8px'><table role='presentation' width='720' cellpadding='0' cellspacing='0' border='0' bgcolor='#ffffff' "

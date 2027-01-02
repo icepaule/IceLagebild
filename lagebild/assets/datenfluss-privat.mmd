@@ -1,0 +1,17 @@
+%%{init: {"themeVariables": {"fontSize": "24px"}, "flowchart": {"rankSpacing": 40, "nodeSpacing": 20, "padding": 8, "subGraphTitleMargin": {"top": 6, "bottom": 18}, "wrappingWidth": 320}}}%%
+flowchart LR
+    Q["<b>Öffentliche Quellen</b><br/>Telegram · RSS<br/>Warnportale<br/>CVE-Listen"]
+    E["<b>Eigene Daten</b><br/>Systembestand"]
+    X["Externe<br/>Cloud-KI"] -- "Analyse" --> P["<b>Phishing-<br/>Berichte</b>"]
+    S["Sammeln<br/>und Index"] --> K["<b>Lokale KI</b><br/>im eigenen LAN"] --> M["<b>Private Lage-Mail</b><br/>im eigenen LAN erzeugt"]
+    Q --> S
+    E -- "ohne KI" --> M
+    P -- "ohne KI" --> M
+    classDef quelle fill:#e0f2fe,stroke:#0369a1,color:#0b2545
+    classDef lokal fill:#ffffff,stroke:#15803d,color:#0b2545
+    classDef eigen fill:#ede9fe,stroke:#6d28d9,color:#2e1065
+    classDef extern fill:#fee2e2,stroke:#b91c1c,color:#7f1d1d,stroke-dasharray:4
+    class Q quelle
+    class S,K,M lokal
+    class E,P eigen
+    class X extern
