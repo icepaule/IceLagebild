@@ -4,7 +4,7 @@ import json, re, sys, time
 from datetime import datetime
 from email.message import EmailMessage
 from common import *
-import bedrohungen, darkweb, firmen, ha, llm, mailer, mailhtml, rss, warnungen
+import bedrohungen, darkweb, firmen, ha, kriminell, llm, mailer, mailhtml, rss, warnungen
 
 REPORT = load_yaml("report.yaml")
 CFG_R = CFG.get("report") or {}
@@ -171,6 +171,19 @@ def main():
         print("Firmen:", len(comp["rows"]), "| mit Domain:", sum(bool(r["domain"]) for r in comp["rows"]))
     summaries = [mailhtml.summary(t, "Automatisch erzeugt, bitte an den Originalmeldungen prüfen. Die Nummern verweisen auf die Meldungen unten.", x, c)
                  for t, x, c in (("Kurzlage Cyber", llm_cyber, "#1d4ed8"), ("Lage Sicherheitspolitik, Zivilschutz, Klima", llm_lage, "#0f766e")) if x]
+    crime, kc = None, REPORT.get("kriminell")
+    if kc:
+        def posts(query):
+            body_q = {"size": 500, "sort": [{"date": "desc"}], "query": {"bool": {"filter": [
+                {"range": {"date": {"gte": "now-24h"}}}, {"query_string": {"query": query}}]}}}
+            r = s.post(f"{ES}/{INDEX}/_search", json=body_q, timeout=120); r.raise_for_status()
+            return [h["_source"] for h in r.json()["hits"]["hits"]]
+        crime = kriminell.collect(kc, posts)
+        tiles.append(("DDoS-Ziele DE", len(crime["ddos"]), "#7f1d1d"))
+        print("Kriminell:", len(crime["ddos"]), "DDoS-Domains |", len(crime["offers"]), "Angebote | eigene", crime["own"], crime["errors"])
+        if crime["own"]:
+            own += crime["own"]
+            status = (f"ACHTUNG: {own} {hl.get('hit', 'Treffer')} (kriminelle Aktivitäten: {crime['own']})", "#b91c1c", "#fee2e2")
     if dark and dark["hits"]:
         own += len(dark["hits"])
         status = (f"ACHTUNG: {own} {hl.get('hit', 'Treffer')} (davon Darkweb: {len(dark['hits'])})", "#b91c1c", "#fee2e2")
@@ -184,7 +197,7 @@ def main():
                              [("Themen", b("topic"), "#1d4ed8"), ("Stichwörter", b("kw"), "#0f766e"), ("Schwachstellen (CVE)", b("cve"), "#b91c1c")], dash,
                              CFG_R.get("footer", "") + f" Automatisch aus {agg['ch']['value']} öffentlichen Kanälen erstellt. Inhalte sind ungeprüft, "
                              "Angaben von Tätergruppen sind Behauptungen. Adressen im Text sind entschärft (hxxp); Links nicht unbedacht öffnen.",
-                             threat_html + dark_html + (mailhtml.companies(comp, MAX_ITEMS) if comp else "") + rss_html,
+                             threat_html + (mailhtml.criminal(crime, MAX_ITEMS) if crime else "") + dark_html + (mailhtml.companies(comp, MAX_ITEMS) if comp else "") + rss_html,
                              ai_notice=llm.notice(), flow=(CFG.get("llm") or {}).get("provider") == "ollama", totals=totals, **more)
     body = render()
     private = private_recipients(CFG["mail"])

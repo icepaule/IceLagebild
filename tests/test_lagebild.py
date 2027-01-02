@@ -1,5 +1,5 @@
 """python3 -m unittest discover tests  (nutzt config/demo, ohne Netz)"""
-import os, sys, tempfile, unittest
+import datetime, os, sys, tempfile, unittest
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 os.environ.setdefault("LAGEBILD_CONFIG", ROOT + "/config/demo")
 sys.path.insert(0, ROOT + "/lagebild")
@@ -191,6 +191,22 @@ class Tests(unittest.TestCase):
         page = mailhtml.warnings(w)
         self.assertNotIn("Weit weg", page)
         self.assertNotIn("Bundesweit:", page)
+
+    def test_kriminelle_aktivitaeten(self):
+        import kriminell
+        now = datetime.datetime(2027, 1, 2, 12, tzinfo=datetime.timezone.utc)
+        t = lambda h, at: {"host": h, "detected_at": at, "target_id": h}
+        data = {"targets": [t("www.a-werke.de", "2027-01-02 07:00:00"), t("login.stadtbank.de", "2027-01-02 07:00:00"),
+                            t("alt.de", "2026-12-30 07:00:00"), t("x.example.it", "2027-01-02 07:00:00"), t("<b>.de", "2027-01-02 07:00:00")]}
+        post = lambda c: {"date": "2027-01-02T08:00:00+00:00", "text": '{\n "Source": "https://forum.example/",\n "Content": "' + c + '",\n "author": "x"\n}'}
+        conf = {"ddos": {"url": "u{date}", "finance": "bank"}, "offers": {"query": "q", "skip": "guest post"}}
+        r = kriminell.collect(conf, lambda q: [post("Germany DB hans@example.org +49 170 1234567"), post("German guest post")], lambda u: data, now)
+        self.assertEqual([x["domain"] for x in r["ddos"]], ["stadtbank.de", "a-werke.de"])
+        self.assertEqual(len(r["offers"]), 1)
+        page = mailhtml.criminal(r)
+        self.assertNotIn("hans@", page)
+        self.assertNotIn("1234567", page)
+        self.assertIn("stadtbank[.]de", page)
 
 if __name__ == "__main__":
     unittest.main()

@@ -68,6 +68,29 @@ def warnings(w):
         rows += row(f"{w['other']} weitere Meldungen (geringere Stufe oder älter) nicht aufgeführt.", f"color:{GREY};font-size:11px;padding-top:6px")
     return heading("Amtliche Warnungen (warnung.bund.de, Stand Versand)", "#b91c1c") + row(table(rows), "padding:4px 28px 0")
 
+def criminal(c, limit=10):
+    """Rubrik 'Kriminelle Aktivitaeten'; Domains entschaerft, Angaben sind unbestaetigt."""
+    small, red = "font-size:13px;line-height:1.45;padding:4px 28px 0", "#7f1d1d"
+    off = lambda t: e(t).replace(".", "[.]")
+    marks = {"eigen": badge("EIGENER NAME", "#b91c1c") + " ", "finanz": badge("Finanzbranche", "#b91c1c") + " ", "": ""}
+    top = lambda rows: f"Top {limit} von {len(rows)}" if len(rows) > limit else len(rows)
+    out = heading("Kriminelle Aktivitäten gegen deutsche Ziele (24 Stunden)", red)
+    if c["errors"]:
+        out += row(f"<b>Quelle ausgefallen:</b> {html.escape(', '.join(c['errors']))}", "color:#b91c1c;" + small)
+    out += row(f"<b>DDoS-Zielliste NoName057(16)</b> · {top(c['ddos'])} Domains", small)
+    for x in c["ddos"][:limit]:
+        out += row(f"{marks[x['mark']]}<b>{off(x['domain'])}</b> <span style='color:{GREY};font-size:12px'>{x['hosts']} Rechnername(n), {x['orders']} Angriffsauftrag/-aufträge, "
+                   f"zuletzt {html.escape(x['last'])}</span>", small)
+    if not c["ddos"]:
+        out += row("Keine deutschen Ziele auf der Liste." if not c["errors"] else "Keine Daten.", small)
+    out += row(f"<b>Angebote in Untergrundforen</b> · {top(c['offers'])}", "padding-top:10px;" + small)
+    for x in c["offers"][:limit]:
+        out += row(f"{marks[x['mark']]}{off(x['content'])} <span style='color:{GREY};font-size:12px'>{off(x['forum'])} · {html.escape(x['date'])}</span>", small)
+    if not c["offers"]:
+        out += row("Keine Angebote mit Deutschlandbezug erfasst.", small)
+    return out + row("Quellen: DDoSia Monitor (Ransomfeed), Forenmeldungen über Telegram. Ein Ziel auf der Liste belegt keinen Ausfall, "
+                     "ein Angebot nicht, dass die Daten echt sind.", f"color:{GREY};font-size:11px;padding:6px 28px 0")
+
 def item(d):
     color = SEVERITY.get(d["severity"], GREY)
     meta = [d["date"][:16].replace("T", " ") + " UTC", d["channel"][:60] + (" (kremlnah)" if d["source_type"] == "propaganda" else ""), d["topic"]]
@@ -101,7 +124,7 @@ def darkweb(d, days, own_stealer, stealer_state):
     if d["errors"]:
         out += row(f"<b>Quelle ausgefallen:</b> {html.escape(', '.join(d['errors']))}", "color:#b91c1c;font-size:13px;padding:4px 28px")
     for h in d["hits"][:10]:
-        out += row(f"{badge('TREFFER', '#b91c1c')} <b>{e(h['title'][:120])}</b> <span style='color:{GREY};font-size:12px'>{e(h['group'])} · {h['date']} · "
+        out += row(f"{badge('TREFFER', '#b91c1c')} {badge('EIGENES LAN', '#0f766e')} <b>{e(h['title'][:120])}</b> <span style='color:{GREY};font-size:12px'>{e(h['group'])} · {h['date']} · "
                    f"{e(', '.join(h['terms']))}</span>", "font-size:13px;padding:6px 28px 0")
     if not d["hits"]:
         out += row(f"Kein Treffer in {d['searched']} Meldungen aus der eigenen RansomLook-Instanz." if d["searched"] else "Keine Suche möglich (Quelle fehlt).",
@@ -127,9 +150,9 @@ def threats(t, names):
         marks = [badge("aktiv ausgenutzt (KEV)", "#b91c1c")] if f["kev"] else []
         marks += [badge("Metasploit-Modul", "#b91c1c")] if f["msf"] else []
         marks += [badge("Exploit öffentlich", "#b91c1c")] if f["edb"] else []
-        marks += [badge("Nuclei-Vorlage", "#b91c1c")] if f.get("nuclei") else []
-        marks += [badge("PoC auf GitHub", "#64748b")] if f.get("poc") else []
-        marks += [badge("MISP: " + ", ".join(f["misp"])[:40], "#64748b")] if f.get("misp") else []
+        marks += [badge("Nuclei-Vorlage · eigener Spiegel", "#0f766e")] if f.get("nuclei") else []
+        marks += [badge("PoC auf GitHub · eigener Spiegel", "#0f766e")] if f.get("poc") else []
+        marks += [badge("Eigenes MISP: " + ", ".join(f["misp"])[:40], "#0f766e")] if f.get("misp") else []
         if f["cve"]:
             marks += [badge(f"EPSS {f['epss']:.0%}", "#475569")] + ([badge(f"CVSS {f['cvss']}", "#475569")] if f["cvss"] else [])
         links = " · ".join(f"<a href='{html.escape(u)}' style='color:#1d4ed8'>{e(label[:30])}</a>" for label, u in i["links"][:3])

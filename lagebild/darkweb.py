@@ -66,7 +66,7 @@ def ransomlook_victims(posts, conf, countries, legal):
         d = domain(p["title"])
         if p["country"] in countries or (not p["country"] and (d.endswith(".de") or legal.search(p["title"]))):
             out.append({"name": p["title"][:80], "actor": p["group"], "date": p["date"], "domain": d, "sector": p["sector"],
-                        "label": "RansomLook", "url": f"{base}/group/{quote(p['group'])}" if base else ""})
+                        "label": "RansomLook (eigenes LAN)", "url": f"{base}/group/{quote(p['group'])}" if base else ""})
     return out
 
 def search_own(posts, groups, wanted):
