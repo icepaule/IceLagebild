@@ -2,7 +2,7 @@
 
 ![IceLagebild](docs/social/titel.png)
 
-Tägliches Cyber- und Sicherheitslagebild aus öffentlichen Telegram-Kanälen, amtlichen Warnungen und RSS-Feeds:
+Tägliches Cyber- und Sicherheitslagebild aus öffentlichen Telegram-Kanälen, amtlichen Warnungen, RSS-Feeds und weiteren öffentlichen Quellen:
 Suchindex mit Dashboard (Wazuh Dashboard oder OpenSearch Dashboards) und eine gestaltete Lage-Mail.
 
 > Alle Daten in diesem Repository (Screenshots, Beispiel-Mail, Demo-Konfiguration) sind **frei erfunden**.
@@ -25,6 +25,9 @@ flowchart LR
     RSS[RSS-Feeds, z. B. DDoSecrets]
     DW[ransomware.live und eigene RansomLook-Instanz über Tor]
     HR[Hudson Rock: Infostealer-Zahlen]
+    DD[DDoS-Ziellisten, DDoSia-Auswertung]
+    EV[Belege je CVE: PoC, Nuclei-Vorlagen, MISP TLP:CLEAR]
+    OWN[Eigene Daten, optional: Systembestand, Phishing-Berichte]
   end
   TG -->|nur Texte| COL[collector] --> DB[(SQLite: Meldungen)]
   DB --> SYNC[sync.py: bewerten, Stichwörter, Passwörter maskieren] --> IDX[(Wazuh Indexer / OpenSearch)]
@@ -42,7 +45,12 @@ flowchart LR
   FACT[CISA KEV, EPSS, NVD, Exploit-Verzeichnisse] -->|Belege je CVE| TOP
   TOP <-->|einordnen| LLM
   TOP --> DIG
+  DD --> CRIME[kriminell.py: Ziele und Forenangebote] --> DIG
+  IDX --> CRIME
+  EV --> TOP
   DIG -->|SMTP| MAIL[Lage-Mail + CSV]
+  DIG -->|SMTP, nur private Empfänger| PRIV[Private Fassung]
+  OWN -->|ohne Sprachmodell| PRIV
   DIG -->|JSON je Kachel| HA[Home-Assistant-Dashboard]
   HA -->|geprüfte Änderungen| CONF[(Konfiguration)] --> DIG
   SYNC --> HEALTH[Störungsmail]
@@ -52,9 +60,15 @@ flowchart LR
 - Ampel und Kennzahlen, TLP-Kennzeichnung
 - Kurzlage (Sprachmodell, mit Verweis auf die Meldungsnummern)
 - **Lieferkette:** deutsche Firmen aus Leak- und Angriffsmeldungen der letzten 28 Tage mit Domain und Quellen, dazu CSV
-- **Top 15 Bedrohungen** des Tages mit Belegen (CISA KEV, EPSS, Metasploit, Exploit-DB, NVD) und Einordnung durch ein lokales Modell
+- **Top-Bedrohungen** des Tages mit Belegen (CISA KEV, EPSS, Metasploit, Exploit-DB, NVD, optional PoC, Nuclei-Vorlage, MISP) und Einordnung durch ein lokales Modell
+- **Kriminelle Aktivitäten** der letzten 24 Stunden: deutsche DDoS-Ziele aus [DDoSia Monitor](https://ddosia.rfeed.it/) und Forenangebote mit Deutschlandbezug
+  (Adressen und Nummern entfernt, Domains entschärft). Ein Ziel auf der Liste belegt keinen Ausfall, ein Angebot keinen echten Datensatz.
+- Je Rubrik höchstens 10 Einträge (`report.max_items`)
+- Optional eine **private Fassung** mit eigenen Daten (Systembestand, Indikatoren aus Phishing-Berichten), nur örtlichen Warnungen, eigenem Datenfluss-Bild
+  und Link zur Konfiguration. An gesperrte Domains geht sie nie.
+- Inhalte aus selbst betriebenen Diensten sind als solche markiert
 - RSS-Lage zu Politik, Militär und Zivilschutz
-- Rechtlicher Hinweis am Ende jeder Mail (anpassbar, siehe Konfiguration)
+- Rechtlicher Hinweis (8 pt) und Datenfluss-Bild am Ende jeder Mail (anpassbar, siehe Konfiguration)
 - [Home-Assistant-Dashboard](docs/HOMEASSISTANT.md) mit denselben Inhalten und Konfig-Editor
 - Darkweb: Suche nach eigenen Namen, Opferlisten (ransomware.live, RansomLook) und Infostealer-Zahlen je Domain
 - Amtliche Warnungen für konfigurierte Landkreise
